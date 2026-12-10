@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Pixelify Sans", "Plus Jakarta Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #2f6aa8;
+    color: #3a1a08;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-pixel {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+/* Stardew Valley atmospheric sky-to-valley backdrop */
+.stardew-backdrop {
+  background:
+    linear-gradient(
+      180deg,
+      #2b64a6 0%,
+      #4a92cf 22%,
+      #84c8e8 48%,
+      #468940 72%,
+      #2d5e2c 100%
+    );
+  background-attachment: fixed;
+}
+
+/* Authentic Stardew Valley chunky wooden dialog frame (outer dark -> warm amber wood -> inner dark groove) */
+.stardew-wood-panel {
+  background-color: #c86b27;
+  border: 3px solid #3c1907;
+  border-radius: 6px;
+  padding: 6px;
+  box-shadow:
+    inset 3px 3px 0 #f3b15e,
+    inset -3px -3px 0 #8a3d12,
+    0 6px 0 rgba(24, 11, 4, 0.42);
+}
+
+/* Main Stardew Valley warm golden-peach parchment board inside the wood frame */
+.stardew-board {
+  background-color: #fbe1ad;
+  border: 3px solid #6b3010;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 2px #fff1cf,
+    inset 0 0 18px rgba(196, 126, 48, 0.22);
+}
+
+/* Inner Stardew parchment sub-card (Calendar, Social cards, Bundle boxes, Calculator) */
+.stardew-parchment {
+  background-color: #ffecc6;
+  border: 2px solid #9b5523;
+  border-radius: 4px;
+  box-shadow:
+    inset 2px 2px 0 #fff7e2,
+    inset -2px -2px 0 #e7bd7b,
+    0 2px 0 rgba(88, 39, 12, 0.18);
+}
+
+/* Recessed Stardew Valley inventory / portrait / item slot */
+.stardew-slot {
+  background-color: #df9e57;
+  border: 2px solid #7d3e16;
+  border-radius: 3px;
+  box-shadow:
+    inset 2px 2px 0 #b06729,
+    inset -1px -1px 0 #f7cf92;
+}
+
+/* Recessed wooden segmented tray / sub-tab bar */
+.stardew-tray {
+  background-color: #d99953;
+  border: 2px solid #783a14;
+  border-radius: 4px;
+  box-shadow:
+    inset 2px 2px 0 #ab6225,
+    inset -1px -1px 0 #f3c687;
+}
+
+/* Stardew chunky wooden button */
+.stardew-btn {
+  background-color: #f4be6a;
+  border: 2px solid #59260c;
+  border-radius: 4px;
+  color: #3a1a08;
+  box-shadow:
+    inset 2px 2px 0 #ffe3a8,
+    inset -2px -2px 0 #c67d2e,
+    0 2px 0 rgba(56, 22, 6, 0.25);
+}
+
+.stardew-btn:hover {
+  background-color: #fad086;
+}
+
+.stardew-btn-green {
+  background-color: #4f9932;
+  border: 2px solid #264d16;
+  border-radius: 4px;
+  color: #ffffff;
+  box-shadow:
+    inset 2px 2px 0 #7ec856,
+    inset -2px -2px 0 #356c20,
+    0 2px 0 rgba(25, 48, 14, 0.3);
+}
+
+.stardew-btn-green:hover {
+  background-color: #5aad39;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stardew warm wooden scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #d89b56;
+  border-left: 1px solid #8a4a1b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #8a4419;
+  border: 2px solid #d89b56;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6c320f;
+}

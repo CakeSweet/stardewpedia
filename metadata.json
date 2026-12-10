@@ -1,0 +1,6 @@
+{
+  "name": "Pelican Town Almanac — Stardew Valley 1.6.5",
+  "description": "Complete Stardew Valley 1.6.5 reference cheat sheet in English and official Brazilian Portuguese with Calendar, Villager Loved Gifts, Community Center Bundle Tracker, Mine Levels & Drops, Crop Profit Calculator, and Seasonal Fish Guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
