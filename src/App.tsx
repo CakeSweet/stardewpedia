@@ -171,16 +171,19 @@ export default function App() {
     <div className="min-h-screen stardew-backdrop text-[#3a1a08] py-4 sm:py-6 px-2.5 sm:px-5 lg:px-8">
       <div className="max-w-7xl mx-auto">
         {/* Top Stardew Wooden Sign / HUD Strip */}
-        <header className="stardew-wood-panel mb-4">
-          <div className="relative overflow-hidden rounded-[3px] border-2 border-[#5b290f] bg-[#436835]">
+        <header className="stardew-wood-panel mb-4 relative z-40">
+          <div className="relative rounded-[3px] border-2 border-[#5b290f] bg-[#436835]">
             {!bannerImgError && (
-              <img
-                src="src/assets/images/valley_almanac_banner_1796833309183.jpg"
-                alt={t(UI_TEXT.appTitle, lang)}
-                referrerPolicy="no-referrer"
-                onError={() => setBannerImgError(true)}
-                className="w-full h-full object-cover object-center absolute inset-0 opacity-45"
-              />
+              <div className="absolute inset-0 overflow-hidden rounded-[2px]">
+                <img
+                  src="src/assets/images/valley_almanac_banner_1796833309183.jpg"
+                  alt={t(UI_TEXT.appTitle, lang)}
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  onError={() => setBannerImgError(true)}
+                  className="w-full h-full object-cover object-center opacity-45"
+                />
+              </div>
             )}
             <div className="relative z-10 bg-gradient-to-r from-[#2c1507]/90 via-[#381b09]/75 to-[#2c1507]/85 px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
               {/* Brand Title */}
@@ -189,6 +192,7 @@ export default function App() {
                   <img
                     src="sprites/stardrop_tea.png"
                     alt=""
+                    draggable={false}
                     aria-hidden="true"
                     className="w-7 h-7 object-contain"
                     style={{ imageRendering: 'pixelated' }}
@@ -255,6 +259,7 @@ export default function App() {
                   <img
                     src="sprites/ui_bundle.png"
                     alt=""
+                    draggable={false}
                     aria-hidden="true"
                     className="w-4 h-4 object-contain"
                     style={{ imageRendering: 'pixelated' }}
@@ -342,6 +347,7 @@ export default function App() {
                 <img
                   src={item.sprite}
                   alt=""
+                  draggable={false}
                   aria-hidden="true"
                   className="w-5 h-5 object-contain shrink-0"
                   style={{ imageRendering: 'pixelated' }}

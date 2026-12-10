@@ -469,6 +469,7 @@ export function StardewValleyMap({
                           <img
                             src={src}
                             alt={villagerName ?? ''}
+                            draggable={false}
                             className="w-6 h-6 object-contain select-none"
                             style={{ imageRendering: 'pixelated' }}
                           />

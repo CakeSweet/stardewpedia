@@ -53,6 +53,7 @@ export function MinesView({ lang }: MinesViewProps) {
               <img
                 src="src/assets/images/mine_cavern_crest_1796833308544.jpg"
                 alt={t(UI_TEXT.mines.title, lang)}
+                draggable={false}
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover"

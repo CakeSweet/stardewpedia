@@ -15,6 +15,7 @@ export function ItemSpriteIcon({ name, className = 'w-5 h-5' }: ItemSpriteIconPr
       <img
         src={spriteSrc}
         alt=""
+        draggable={false}
         aria-hidden="true"
         onError={() => setImgError(true)}
         className={`${className} object-contain shrink-0 select-none`}

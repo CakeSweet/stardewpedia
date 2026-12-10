@@ -30,6 +30,7 @@ export function NpcPortrait({ villagerId, name, size = 'md' }: NpcPortraitProps)
         <img
           src={spriteSrc}
           alt={name}
+          draggable={false}
           onError={() => setImgError(true)}
           className="w-full h-full object-contain select-none"
           style={{ imageRendering: 'pixelated' }}

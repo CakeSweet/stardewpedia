@@ -49,6 +49,7 @@ export function BundlesView({ lang, checkedItems, onToggleItem, onResetAll }: Bu
               <img
                 src="src/assets/images/junimo_bundle_crest_1796833309319.jpg"
                 alt={t(UI_TEXT.bundles.title, lang)}
+                draggable={false}
                 referrerPolicy="no-referrer"
                 onError={() => setCrestImgError(true)}
                 className="w-full h-full object-cover"
