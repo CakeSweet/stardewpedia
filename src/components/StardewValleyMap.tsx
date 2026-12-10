@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Compass, MapPin, Sun, ZoomIn, ZoomOut } from 'lucide-react';
-import type { Lang } from '../types/stardew';
+import type { Lang, Season } from '../types/stardew';
+import { UI_TEXT, t } from '../data/i18n';
 import {
   MAP_REGION_LABELS,
   MAP_SPOTS,
   type MapLayer,
   type MapLocationSpot,
   type VillagerMapSpotEntry,
+  type VillagerSeasonalSchedule,
+  type WikiScheduleBlockView,
 } from '../data/worldMap';
 import { getSpritePath } from '../data/sprites';
 import { ItemSpriteIcon } from './ItemSpriteIcon';
+import { SeasonIcon } from './StardewIcons';
 
 interface StardewValleyMapProps {
   lang: Lang;
   mode: 'villager' | 'fish';
   spots: MapLocationSpot[];
   villagerScheduleSpots?: VillagerMapSpotEntry[];
-  busBundleCompleted?: boolean;
-  goesToDesert?: boolean;
+  seasonalSchedules?: VillagerSeasonalSchedule[];
   villagerId?: string;
   villagerName?: string;
   fishNameEn?: string;
@@ -41,8 +44,7 @@ export function StardewValleyMap({
   mode,
   spots,
   villagerScheduleSpots,
-  busBundleCompleted = false,
-  goesToDesert = false,
+  seasonalSchedules,
   villagerId,
   villagerName,
   fishNameEn,
@@ -54,7 +56,7 @@ export function StardewValleyMap({
     return spots.map((spot, idx) => ({
       spot,
       isHome: idx === 0 && mode === 'villager',
-      isDesert: false,
+      isDesert: spot.region === 'desert',
       condition: MAP_REGION_LABELS[spot.region],
       schedule: mode === 'villager' ? spot.villagerHint : spot.fishHint,
     }));
@@ -68,11 +70,13 @@ export function StardewValleyMap({
   const [mapLayer, setMapLayer] = useState<MapLayer>(() => getInitialMapLayer(effectiveSpots));
   const [zoomed, setZoomed] = useState<boolean>(false);
   const [showAllLandmarks, setShowAllLandmarks] = useState<boolean>(false);
+  const [seasonFilter, setSeasonFilter] = useState<Season | 'all'>('all');
 
   useEffect(() => {
     setSelectedSpotId(effectiveSpots[0]?.id ?? 'pierres_store');
     setMapLayer(getInitialMapLayer(effectiveSpots));
     setZoomed(false);
+    setSeasonFilter('all');
   }, [villagerId, fishNameEn]);
 
   useEffect(() => {
@@ -148,8 +152,8 @@ export function StardewValleyMap({
 
   const mapSrc =
     mapLayer === 'ginger_island'
-      ? '/sprites/world_map_ginger_island.png'
-      : '/sprites/world_map_with_island.png';
+      ? 'sprites/world_map_ginger_island.png'
+      : 'sprites/world_map_with_island.png';
 
   const mapAlt =
     mapLayer === 'ginger_island'
@@ -160,9 +164,135 @@ export function StardewValleyMap({
         ? 'Mapa oficial de Stardew Valley 1.6'
         : 'Official Stardew Valley 1.6 World Map';
 
+  const visibleSeasons = useMemo(() => {
+    if (!seasonalSchedules) return [];
+    if (seasonFilter === 'all') return seasonalSchedules;
+    return seasonalSchedules.filter((s) => s.season === seasonFilter);
+  }, [seasonalSchedules, seasonFilter]);
+
+  const renderScheduleBlock = (
+    block: WikiScheduleBlockView,
+    key: string,
+    variant: 'specific' | 'condition' | 'regular',
+  ) => {
+    const isDesertBlock = Boolean(block.isDesert);
+    const isPrimarySelected = activeSpot.id === block.primarySpot.id;
+
+    const cardBorderBg = isDesertBlock
+      ? 'bg-[#eef8e5] border-[#4f9932]'
+      : variant === 'regular'
+        ? 'bg-[#ffecc6] border-[#a5632a]'
+        : 'bg-[#fff7e2] border-[#b47134]';
+
+    const headerBg = isDesertBlock
+      ? 'bg-[#d9f0c7] border-[#4f9932]'
+      : variant === 'regular'
+        ? 'bg-[#f4cf8b] border-[#b87738]'
+        : 'bg-[#fae3b2] border-[#cf944f]';
+
+    return (
+      <div
+        key={key}
+        data-testid={
+          isDesertBlock
+            ? 'desert-schedule-card'
+            : variant === 'specific'
+              ? 'specific-day-card'
+              : variant === 'condition'
+                ? 'condition-schedule-card'
+                : 'regular-schedule-card'
+        }
+        className={`rounded-[3px] border-2 overflow-hidden ${cardBorderBg}`}
+      >
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b ${headerBg}`}
+        >
+          <span
+            className={`font-display text-xs font-bold leading-snug ${
+              isDesertBlock ? 'text-[#1b4a0e]' : 'text-[#3a1a08]'
+            }`}
+          >
+            {block.title[lang]}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleSelectSpot(block.primarySpot)}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-display font-bold rounded-[2px] border cursor-pointer transition-colors ${
+              isDesertBlock
+                ? isPrimarySelected
+                  ? 'bg-[#2e6f1a] text-white border-[#1b4a0e]'
+                  : 'bg-[#4f9932] text-white border-[#264d16] hover:bg-[#3d8524]'
+                : isPrimarySelected
+                  ? 'bg-[#b35c1e] text-[#fff7e2] border-[#3c1907]'
+                  : 'bg-[#fff7e2] text-[#5c2c0f] border-[#8a4b1c] hover:bg-[#f4be6a]'
+            }`}
+          >
+            {isDesertBlock ? (
+              <Sun className="w-3 h-3 shrink-0" />
+            ) : (
+              <MapPin className="w-3 h-3 shrink-0" />
+            )}
+            <span>{block.primarySpot.name[lang]}</span>
+          </button>
+        </div>
+
+        <div className="divide-y divide-[#dfc08d]/70">
+          {block.steps.map((step, stepIdx) => {
+            const isStepSelected = activeSpot.id === step.spot.id;
+            const isStepDesert = step.spot.region === 'desert';
+            return (
+              <button
+                key={`${key}-step-${stepIdx}`}
+                type="button"
+                onClick={() => handleSelectSpot(step.spot)}
+                data-testid="schedule-step-button"
+                className={`w-full text-left px-3 py-1.5 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2.5 transition-colors cursor-pointer ${
+                  isStepSelected
+                    ? isStepDesert
+                      ? 'bg-[#e8f6dc] border-l-4 border-l-[#264d16]'
+                      : 'bg-[#f4be6a]/35 border-l-4 border-l-[#b35c1e]'
+                    : 'hover:bg-[#f7d89d]/45'
+                }`}
+              >
+                <span
+                  className={`font-display text-xs font-bold tabular-nums shrink-0 sm:w-20 ${
+                    isStepDesert ? 'text-[#1e5212]' : 'text-[#8a4b1c]'
+                  }`}
+                >
+                  {step.time[lang]}
+                </span>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <span
+                    className={`inline-flex items-center gap-1 self-start text-[11px] font-bold leading-tight px-1.5 py-0.5 rounded-[2px] border ${
+                      isStepDesert
+                        ? 'bg-[#e8f6dc] text-[#1e5212] border-[#4f9932]'
+                        : isStepSelected
+                          ? 'bg-[#b35c1e] text-[#fff7e2] border-[#3c1907]'
+                          : 'bg-[#fff7e2] text-[#5c2c0f] border-[#c48d4e]'
+                    }`}
+                  >
+                    {isStepDesert ? (
+                      <Sun className="w-2.5 h-2.5 shrink-0" />
+                    ) : (
+                      <MapPin className="w-2.5 h-2.5 shrink-0" />
+                    )}
+                    <span>{step.spot.name[lang]}</span>
+                  </span>
+                  <span className="text-xs text-[#3a1a08] leading-snug break-words">
+                    {step.text[lang]}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-3">
-      {/* Map Controls + Quick Spot Switcher */}
+      {/* Map Controls + Quick Place Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {effectiveEntries.map((entry, idx) => {
@@ -377,15 +507,9 @@ export function StardewValleyMap({
             <span className="font-display font-bold text-sm sm:text-base text-[#3a1a08]">
               {activeSpot.name[lang]}
             </span>
-            {mode === 'villager' && activeEntry && (
-              <span
-                className={`text-[11px] font-bold px-2 py-0.5 rounded-[2px] border ${
-                  activeEntry.isDesert
-                    ? 'bg-[#4f9932] text-white border-[#264d16]'
-                    : 'bg-[#f4be6a] text-[#3a1a08] border-[#8a4b1c]'
-                }`}
-              >
-                {activeEntry.condition[lang]}
+            {mode === 'villager' && activeEntry?.isDesert && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-[2px] border bg-[#4f9932] text-white border-[#264d16]">
+                {lang === 'pt' ? 'Se o ônibus estiver reparado' : 'If Bus is repaired'}
               </span>
             )}
           </div>
@@ -394,73 +518,123 @@ export function StardewValleyMap({
           </span>
         </div>
         <p className="text-xs sm:text-sm text-[#4a210a] leading-relaxed">
-          {mode === 'villager' && activeEntry
-            ? activeEntry.schedule[lang]
-            : mode === 'villager'
-              ? activeSpot.villagerHint[lang]
-              : activeSpot.fishHint[lang]}
+          {mode === 'villager'
+            ? activeSpot.villagerHint[lang]
+            : activeSpot.fishHint[lang]}
         </p>
       </div>
 
-      {/* Day & Condition Breakdown Grid for Villagers */}
-      {mode === 'villager' && villagerScheduleSpots && villagerScheduleSpots.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#783a14] uppercase tracking-wide">
-              <CalendarClock className="w-3.5 h-3.5" />
-              <span>
-                {lang === 'pt' ? 'Rotina por Dia e Condição' : 'Schedule by Day & Condition'}
-              </span>
+      {/* ROTINA (Wiki-accurate Season Categories -> Specific Days (chronological) + Special Conditions + Regular Schedule) */}
+      {mode === 'villager' && seasonalSchedules && seasonalSchedules.length > 0 && (
+        <div className="space-y-3" data-testid="villager-routine-section">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#993d05] uppercase tracking-wide">
+              <CalendarClock className="w-4 h-4" />
+              <span>{lang === 'pt' ? 'Rotina' : 'Schedule'}</span>
             </h4>
-            {goesToDesert && !busBundleCompleted && (
-              <span className="text-[11px] font-medium text-[#8a4b1c]">
-                {lang === 'pt'
-                  ? 'Conclua o Cofre (Ônibus) para liberar o Deserto'
-                  : 'Complete Vault (Bus) bundle to unlock Desert'}
-              </span>
-            )}
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {villagerScheduleSpots.map((entry) => {
-              const isSelected = activeSpot.id === entry.spot.id;
-              return (
+            <div
+              role="group"
+              aria-label={lang === 'pt' ? 'Filtrar estação da rotina' : 'Filter schedule season'}
+              className="stardew-tray p-0.5 flex flex-wrap items-center gap-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setSeasonFilter('all')}
+                className={`px-2 py-0.5 text-[11px] font-display font-bold rounded-[2px] cursor-pointer transition-colors ${
+                  seasonFilter === 'all'
+                    ? 'bg-[#ffecc6] text-[#3a1a08] border border-[#783a14]'
+                    : 'text-[#3a1a08] hover:bg-[#e8ae66]'
+                }`}
+              >
+                {lang === 'pt' ? 'Todas' : 'All'}
+              </button>
+              {(['spring', 'summer', 'fall', 'winter'] as Season[]).map((season) => (
                 <button
-                  key={`${entry.spot.id}-${entry.condition.en}`}
+                  key={season}
                   type="button"
-                  onClick={() => handleSelectSpot(entry.spot)}
-                  className={`text-left px-3 py-2 rounded-[3px] border-2 transition-colors cursor-pointer space-y-0.5 ${
-                    entry.isDesert
-                      ? isSelected
-                        ? 'bg-[#d9f0c7] border-[#264d16]'
-                        : 'bg-[#e8f6dc] border-[#4f9932] hover:bg-[#d9f0c7]'
-                      : isSelected
-                        ? 'bg-[#f4be6a] border-[#59260c]'
-                        : 'bg-[#ffecc6] border-[#b47134] hover:bg-[#f7d89d]'
+                  onClick={() => setSeasonFilter(season)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-display font-bold rounded-[2px] cursor-pointer transition-colors ${
+                    seasonFilter === season
+                      ? 'bg-[#ffecc6] text-[#3a1a08] border border-[#783a14]'
+                      : 'text-[#3a1a08] hover:bg-[#e8ae66]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`font-display text-xs font-bold leading-tight ${
-                        entry.isDesert ? 'text-[#1e5212]' : 'text-[#3a1a08]'
-                      }`}
-                    >
-                      {entry.spot.name[lang]}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold shrink-0 ${
-                        entry.isDesert ? 'text-[#266b16]' : 'text-[#8a4b1c]'
-                      }`}
-                    >
-                      {entry.condition[lang]}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#4a210a] leading-snug line-clamp-2">
-                    {entry.schedule[lang]}
-                  </p>
+                  <SeasonIcon season={season} className="w-3.5 h-3.5" />
+                  <span>{t(UI_TEXT.seasons[season], lang)}</span>
                 </button>
-              );
-            })}
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {visibleSeasons.map((seasonData) => (
+              <section
+                key={seasonData.season}
+                data-testid={`season-schedule-${seasonData.season}`}
+                className="stardew-parchment p-3.5 space-y-3"
+              >
+                {/* Season Category Header */}
+                <div className="flex items-center gap-2 pb-2 border-b border-[#d5aa6f]">
+                  <SeasonIcon season={seasonData.season} className="w-4 h-4 shrink-0" />
+                  <h5 className="font-display text-sm font-bold text-[#3a1a08]">
+                    {t(UI_TEXT.seasons[seasonData.season], lang)}
+                  </h5>
+                </div>
+
+                {/* Specific Days (chronological order, ONLY shown if this NPC has specific days in this season) */}
+                {seasonData.specificDays.length > 0 && (
+                  <div className="space-y-2" data-testid={`specific-days-${seasonData.season}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-[#783a14]">
+                      {lang === 'pt' ? 'Dias Específicos' : 'Specific Days'}
+                    </div>
+                    <div className="space-y-2">
+                      {seasonData.specificDays.map((block, idx) =>
+                        renderScheduleBlock(
+                          block,
+                          `${seasonData.season}-sp-${block.day ?? idx}-${idx}`,
+                          'specific',
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Special Conditions (Rain, Green Rain, Weekday deviations, Milestones — ONLY shown if present) */}
+                {seasonData.conditions.length > 0 && (
+                  <div className="space-y-2" data-testid={`conditions-${seasonData.season}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-[#783a14]">
+                      {lang === 'pt' ? 'Condições Especiais' : 'Special Conditions'}
+                    </div>
+                    <div className="space-y-2">
+                      {seasonData.conditions.map((block, idx) =>
+                        renderScheduleBlock(
+                          block,
+                          `${seasonData.season}-cond-${idx}`,
+                          'condition',
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Regular Schedule (Strictly chronological daily schedule) */}
+                <div className="space-y-2" data-testid={`regular-schedule-${seasonData.season}`}>
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-[#5c2c0f]">
+                    {lang === 'pt' ? 'Horário Normal' : 'Regular Schedule'}
+                  </div>
+                  <div className="space-y-2">
+                    {seasonData.regularSchedule.map((block, idx) =>
+                      renderScheduleBlock(
+                        block,
+                        `${seasonData.season}-reg-${idx}`,
+                        'regular',
+                      ),
+                    )}
+                  </div>
+                </div>
+              </section>
+            ))}
           </div>
         </div>
       )}

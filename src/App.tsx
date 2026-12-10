@@ -4,7 +4,6 @@ import type { Lang, SectionId, Villager } from './types/stardew';
 import { UI_TEXT, t } from './data/i18n';
 import { BUNDLE_ROOMS } from './data/bundles';
 import { VILLAGERS } from './data/villagers';
-import { isBusBundleCompleted } from './data/worldMap';
 import { globalSearchAlmanac } from './utils/searchFilter';
 import {
   isSoundEnabled,
@@ -24,12 +23,12 @@ const STORAGE_LANG_KEY = 'stardew-almanac-165-lang';
 const STORAGE_BUNDLES_KEY = 'stardew-almanac-165-bundles';
 
 const NAV_ITEMS: { id: SectionId; sprite: string }[] = [
-  { id: 'calendar', sprite: '/sprites/ui_calendar.png' },
-  { id: 'villagers', sprite: '/sprites/ui_bouquet.png' },
-  { id: 'bundles', sprite: '/sprites/ui_bundle.png' },
-  { id: 'mines', sprite: '/sprites/ui_pickaxe.png' },
-  { id: 'crops', sprite: '/sprites/parsnip.png' },
-  { id: 'fish', sprite: '/sprites/ui_rod.png' },
+  { id: 'calendar', sprite: 'sprites/ui_calendar.png' },
+  { id: 'villagers', sprite: 'sprites/ui_bouquet.png' },
+  { id: 'bundles', sprite: 'sprites/ui_bundle.png' },
+  { id: 'mines', sprite: 'sprites/ui_pickaxe.png' },
+  { id: 'crops', sprite: 'sprites/parsnip.png' },
+  { id: 'fish', sprite: 'sprites/ui_rod.png' },
 ];
 
 export default function App() {
@@ -139,11 +138,6 @@ export default function App() {
     [globalQuery, lang],
   );
 
-  const busBundleCompleted = useMemo(
-    () => isBusBundleCompleted(checkedBundleItems),
-    [checkedBundleItems],
-  );
-
   const handleToggleBundleItem = (itemId: string) => {
     setCheckedBundleItems((prev) => ({
       ...prev,
@@ -181,7 +175,7 @@ export default function App() {
           <div className="relative overflow-hidden rounded-[3px] border-2 border-[#5b290f] bg-[#436835]">
             {!bannerImgError && (
               <img
-                src="/src/assets/images/valley_almanac_banner_1796833309183.jpg"
+                src="src/assets/images/valley_almanac_banner_1796833309183.jpg"
                 alt={t(UI_TEXT.appTitle, lang)}
                 referrerPolicy="no-referrer"
                 onError={() => setBannerImgError(true)}
@@ -193,7 +187,7 @@ export default function App() {
               <div className="flex items-center gap-3 min-w-0">
                 <span className="stardew-slot p-1.5 shrink-0 flex items-center justify-center">
                   <img
-                    src="/sprites/stardrop_tea.png"
+                    src="sprites/stardrop_tea.png"
                     alt=""
                     aria-hidden="true"
                     className="w-7 h-7 object-contain"
@@ -259,7 +253,7 @@ export default function App() {
                   className="stardew-btn px-2.5 py-1.5 inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
                 >
                   <img
-                    src="/sprites/ui_bundle.png"
+                    src="sprites/ui_bundle.png"
                     alt=""
                     aria-hidden="true"
                     className="w-4 h-4 object-contain"
@@ -400,7 +394,6 @@ export default function App() {
       <VillagerProfileModal
         villager={selectedProfileVillager}
         lang={lang}
-        busBundleCompleted={busBundleCompleted}
         onClose={() => setSelectedProfileVillager(null)}
       />
     </div>

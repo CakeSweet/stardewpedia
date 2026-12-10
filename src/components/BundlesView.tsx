@@ -47,7 +47,7 @@ export function BundlesView({ lang, checkedItems, onToggleItem, onResetAll }: Bu
           <div className="w-16 h-16 overflow-hidden stardew-slot shrink-0 flex items-center justify-center">
             {!crestImgError ? (
               <img
-                src="/src/assets/images/junimo_bundle_crest_1796833309319.jpg"
+                src="src/assets/images/junimo_bundle_crest_1796833309319.jpg"
                 alt={t(UI_TEXT.bundles.title, lang)}
                 referrerPolicy="no-referrer"
                 onError={() => setCrestImgError(true)}

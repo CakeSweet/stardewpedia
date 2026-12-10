@@ -4,8 +4,8 @@ import type { Lang, Villager } from '../types/stardew';
 import { UI_TEXT, t } from '../data/i18n';
 import { UNIVERSAL_LOVES } from '../data/villagers';
 import {
-  doesVillagerGoToDesert,
   getVillagerScheduleSpots,
+  getVillagerSeasonalSchedule,
 } from '../data/worldMap';
 import { ItemSpriteIcon } from './ItemSpriteIcon';
 import { NpcPortrait } from './NpcPortrait';
@@ -16,14 +16,12 @@ import { playStardewSound } from '../utils/stardewSound';
 interface VillagerProfileModalProps {
   villager: Villager | null;
   lang: Lang;
-  busBundleCompleted?: boolean;
   onClose: () => void;
 }
 
 export function VillagerProfileModal({
   villager,
   lang,
-  busBundleCompleted = false,
   onClose,
 }: VillagerProfileModalProps) {
   useEffect(() => {
@@ -39,14 +37,14 @@ export function VillagerProfileModal({
   }, [villager, onClose]);
 
   const scheduleSpots = useMemo(
-    () => (villager ? getVillagerScheduleSpots(villager, busBundleCompleted) : []),
-    [villager, busBundleCompleted],
-  );
-  const mapSpots = useMemo(() => scheduleSpots.map((s) => s.spot), [scheduleSpots]);
-  const goesToDesert = useMemo(
-    () => (villager ? doesVillagerGoToDesert(villager) : false),
+    () => (villager ? getVillagerScheduleSpots(villager) : []),
     [villager],
   );
+  const seasonalSchedules = useMemo(
+    () => (villager ? getVillagerSeasonalSchedule(villager) : []),
+    [villager],
+  );
+  const mapSpots = useMemo(() => scheduleSpots.map((s) => s.spot), [scheduleSpots]);
 
   if (!villager) return null;
 
@@ -119,8 +117,7 @@ export function VillagerProfileModal({
               mode="villager"
               spots={mapSpots}
               villagerScheduleSpots={scheduleSpots}
-              busBundleCompleted={busBundleCompleted}
-              goesToDesert={goesToDesert}
+              seasonalSchedules={seasonalSchedules}
               villagerId={villager.id}
               villagerName={villager.name[lang]}
             />

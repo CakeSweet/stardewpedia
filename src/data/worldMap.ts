@@ -1,5 +1,5 @@
-import type { Fish, LocalizedText, Villager } from '../types/stardew';
-import { BUNDLE_ROOMS } from './bundles';
+import type { Fish, LocalizedText, Season, Villager } from '../types/stardew';
+import { VILLAGER_WIKI_SCHEDULES, type WikiScheduleBlock } from './villagerSchedules';
 
 export type MapRegionId =
   | 'desert'
@@ -38,6 +38,27 @@ export interface VillagerMapSpotEntry {
   schedule: LocalizedText;
 }
 
+export interface WikiScheduleStepView {
+  time: LocalizedText;
+  spot: MapLocationSpot;
+  text: LocalizedText;
+}
+
+export interface WikiScheduleBlockView {
+  day?: number;
+  isDesert?: boolean;
+  primarySpot: MapLocationSpot;
+  title: LocalizedText;
+  steps: WikiScheduleStepView[];
+}
+
+export interface VillagerSeasonalSchedule {
+  season: Season;
+  specificDays: WikiScheduleBlockView[];
+  conditions: WikiScheduleBlockView[];
+  regularSchedule: WikiScheduleBlockView[];
+}
+
 export const MAP_REGION_LABELS: Record<MapRegionId, LocalizedText> = {
   desert: { en: 'Calico Desert', pt: 'Deserto Calico' },
   mountain: { en: 'The Mountain', pt: 'A Montanha' },
@@ -57,8 +78,8 @@ export const MAP_SPOTS: Record<string, MapLocationSpot> = {
     x: 13.5,
     y: 9.5,
     villagerHint: {
-      en: 'Calico Desert plaza & Desert Festival grounds (accessible by Bus after completing the Vault Room).',
-      pt: 'Área do Deserto Calico e Festival do Deserto (acessível de ônibus após concluir a sala Cofre).',
+      en: 'Calico Desert plaza & Desert Festival grounds (accessible if the Bus is repaired).',
+      pt: 'Área do Deserto Calico e Festival do Deserto (se o ônibus estiver reparado).',
     },
     fishHint: {
       en: 'Calico Desert pond north of the bus stop.',
@@ -72,8 +93,8 @@ export const MAP_SPOTS: Record<string, MapLocationSpot> = {
     x: 9.5,
     y: 12.0,
     villagerHint: {
-      en: 'Inside the Oasis shop at the southwest corner of Calico Desert (take the Bus after repairing the Vault).',
-      pt: 'Dentro da loja Oásis no canto sudoeste do Deserto Calico (pegue o ônibus após concluir o Cofre).',
+      en: 'Inside the Oasis shop at the southwest corner of Calico Desert (if the Bus is repaired).',
+      pt: 'Dentro da loja Oásis no canto sudoeste do Deserto Calico (se o ônibus estiver reparado).',
     },
     fishHint: {
       en: 'Desert pond right outside the Oasis shop.',
@@ -207,8 +228,8 @@ export const MAP_SPOTS: Record<string, MapLocationSpot> = {
     x: 42.2,
     y: 32.5,
     villagerHint: {
-      en: 'Directly east of the Farm. Pam stands beside the bus from 10:10 AM – 5:00 PM once the Vault is restored.',
-      pt: 'Logo a leste da Fazenda. Pam fica ao lado do ônibus das 10:10 às 17:00 após restaurar o Cofre.',
+      en: 'Directly east of the Farm. Pam stands beside the bus from 10:10 AM – 5:00 PM if the Bus is repaired.',
+      pt: 'Logo a leste da Fazenda. Pam fica ao lado do ônibus das 10:10 às 17:00 se o ônibus estiver reparado.',
     },
     fishHint: {
       en: 'Path connects the Farm straight into Pelican Town center.',
@@ -717,398 +738,134 @@ export const MAP_SPOTS: Record<string, MapLocationSpot> = {
   },
 };
 
-export function isBusBundleCompleted(checkedItems: Record<string, boolean>): boolean {
-  const vaultRoom = BUNDLE_ROOMS.find((room) => room.id === 'vault');
-  if (!vaultRoom) return false;
-  return vaultRoom.bundles.every((bundle) => {
-    const count = bundle.items.filter((item) => Boolean(checkedItems[item.id])).length;
-    return count >= bundle.requiredCount;
+const SEASONS_ORDER: Season[] = ['spring', 'summer', 'fall', 'winter'];
+
+function resolveSpot(spotId: string, homeSpotId: string): MapLocationSpot {
+  return MAP_SPOTS[spotId] ?? MAP_SPOTS[homeSpotId] ?? MAP_SPOTS.pierres_store;
+}
+
+function hydrateScheduleBlock(block: WikiScheduleBlock, homeSpotId: string): WikiScheduleBlockView {
+  return {
+    day: block.day,
+    isDesert: block.isDesert,
+    primarySpot: resolveSpot(block.primarySpotId, homeSpotId),
+    title: block.title,
+    steps: block.steps.map((step) => ({
+      time: step.time,
+      spot: resolveSpot(step.spotId, homeSpotId),
+      text: step.text,
+    })),
+  };
+}
+
+export function doesVillagerGoToDesert(villager: Villager): boolean {
+  const profile = VILLAGER_WIKI_SCHEDULES[villager.id];
+  if (!profile) return false;
+  return SEASONS_ORDER.some((season) => {
+    const s = profile.seasons[season];
+    return [...s.specificDays, ...s.conditions, ...s.regularSchedule].some((item) =>
+      Boolean(item.isDesert),
+    );
   });
 }
 
-interface RawScheduleDef {
-  spotId: string;
-  isHome?: boolean;
-  isDesert?: boolean;
-  condition: LocalizedText;
-  schedule: LocalizedText;
+export function getVillagerSeasonalSchedule(villager: Villager): VillagerSeasonalSchedule[] {
+  const profile = VILLAGER_WIKI_SCHEDULES[villager.id];
+  if (!profile) {
+    const fallbackSpot = MAP_SPOTS.pierres_store;
+    return SEASONS_ORDER.map((season) => ({
+      season,
+      specificDays: [],
+      conditions: [],
+      regularSchedule: [
+        {
+          primarySpot: fallbackSpot,
+          title: { en: 'Regular Schedule', pt: 'Horário Normal' },
+          steps: [
+            {
+              time: { en: '6:00 AM', pt: '06:00' },
+              spot: fallbackSpot,
+              text: villager.location,
+            },
+          ],
+        },
+      ],
+    }));
+  }
+
+  return SEASONS_ORDER.map((season) => {
+    const rawSeason = profile.seasons[season];
+    const specificDays = [...rawSeason.specificDays]
+      .sort((a, b) => (a.day ?? 99) - (b.day ?? 99))
+      .map((blk) => hydrateScheduleBlock(blk, profile.homeSpotId));
+
+    const conditions = rawSeason.conditions.map((blk) =>
+      hydrateScheduleBlock(blk, profile.homeSpotId),
+    );
+
+    const regularSchedule = rawSeason.regularSchedule.map((blk) =>
+      hydrateScheduleBlock(blk, profile.homeSpotId),
+    );
+
+    return {
+      season,
+      specificDays,
+      conditions,
+      regularSchedule,
+    };
+  });
 }
 
-function entry(
-  spotId: string,
-  condition: LocalizedText,
-  schedule: LocalizedText,
-  flags: { isHome?: boolean; isDesert?: boolean } = {},
-): RawScheduleDef {
-  return { spotId, condition, schedule, ...flags };
-}
-
-function desertFestivalEntry(daysPt: string, daysEn: string, extra?: LocalizedText): RawScheduleDef {
-  return entry(
-    'calico_desert',
-    {
-      en: `Desert Festival (${daysEn})`,
-      pt: `Festival do Deserto (${daysPt})`,
-    },
-    {
-      en: `Takes the Bus to Calico Desert on ${daysEn} (10:00 AM–late) for the 1.6 Desert Festival${extra ? ` — ${extra.en}` : ''}. Also may randomly host a Villager Shop booth any day (12:00 PM–12:00 AM).`,
-      pt: `Pega o ônibus para o Deserto Calico em ${daysPt} (10:00–madrugada) no Festival do Deserto (1.6)${extra ? ` — ${extra.pt}` : ''}. Também pode ser sorteado(a) para ter barraca própria em qualquer dia (12:00–00:00).`,
-    },
-    { isDesert: true },
-  );
-}
-
-const RESORT_COND: LocalizedText = {
-  en: 'Ginger Island Resort (Unlocked)',
-  pt: 'Resort da Ilha Gengibre (Desbloqueado)',
-};
-
-function resortEntry(note?: LocalizedText): RawScheduleDef {
-  return entry(
-    'ginger_resort',
-    RESORT_COND,
-    {
-      en: `May randomly visit the Beach Resort until 6:00 PM once repaired with 20 Golden Walnuts${note ? ` (${note.en})` : ''}. Never visits on Festivals or Clinic checkup days.`,
-      pt: `Pode visitar aleatoriamente o Resort da Ilha até as 18:00 após consertar com 20 Nozes Douradas${note ? ` (${note.pt})` : ''}. Nunca vai em festivais ou dias de consulta médica.`,
-    },
-  );
-}
-
-const VILLAGER_SCHEDULES: Record<string, RawScheduleDef[]> = {
-  abigail: [
-    entry('pierres_store', { en: 'Home · Mornings / Wed', pt: 'Casa · Manhãs / Qua' }, { en: 'In her room or store aisles 9:00 AM–1:00 PM; stays home on Wednesdays (unless CC is restored) and rainy mornings.', pt: 'No quarto ou nos corredores da loja das 09:00 às 13:00; fica em casa às Quartas (antes do CC) e manhãs de chuva.' }, { isHome: true }),
-    entry('town_river', { en: 'Mon / Tue / Thu / Sat Afternoons', pt: 'Tardes Seg / Ter / Qui / Sáb' }, { en: 'Walks to the bridge east of Pierre’s (1:00 PM–5:00 PM) or visits JojaMart/graveyard in afternoon.', pt: 'Caminha até a ponte a leste do Pierre (13:00–17:00) ou passa pelo cemitério à tarde.' }),
-    entry('stardrop_saloon', { en: 'Fridays 3:00 PM & Rainy Afternoons', pt: 'Sextas 15:00 e Chuva à tarde' }, { en: 'Hangs out at the Stardrop Saloon with Sam & Sebastian on Fridays (3:00 PM–9:00 PM) and rainy afternoons.', pt: 'Fica no Saloon Fruta Estrelar com Sam e Sebastian às Sextas (15:00–21:00) e tardes de chuva.' }),
-    entry('museum_library', { en: 'Wednesdays 12:00 PM–5:00 PM', pt: 'Quartas 12:00–17:00' }, { en: 'Visits the Museum / Library on Wednesday afternoons (and rainy mornings/evenings on occasion).', pt: 'Visita o Museu / Biblioteca nas tardes de Quarta-feira.' }),
-    entry('carpenter_shop', { en: 'Sundays & Wizards Tower path', pt: 'Domingos à tarde' }, { en: 'Walks north toward Carpenter’s Shop / Mountain Lake on Sunday afternoons (1:30 PM–5:00 PM).', pt: 'Sobe em direção à Carpintaria / Lago da Montanha nas tardes de Domingo (13:30–17:00).' }),
-    entry('harveys_clinic', { en: 'Spring 4 (Checkup)', pt: 'Primavera 4 (Consulta)' }, { en: 'Has her annual checkup at Harvey’s Clinic on Spring 4 (12:30 PM–4:30 PM).', pt: 'Tem consulta médica na Clínica do Harvey em Primavera 4 (12:30–16:30).' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Visits the Night Market beach on Winter 15 (4:30 PM–11:30 PM).', pt: 'Visita a praia do Mercado Noturno em Inverno 15 (16:30–23:30).' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  alex: [
-    entry('river_road_1', { en: 'Home · Mornings / Fall', pt: 'Casa · Manhãs / Outono' }, { en: 'Stands by the tree/fence outside his house tossing his gridball (8:00 AM–5:00 PM in Spring & Fall), or inside during Rain.', pt: 'Fica ao lado de casa jogando bola (08:00–17:00 na Primavera e Outono), ou dentro de casa na chuva.' }, { isHome: true }),
-    entry('ocean_beach', { en: 'Summer Mornings & Winter 17', pt: 'Verão Manhãs e Inv 17' }, { en: 'Spends Summer mornings on the Beach (8:00 AM–12:00 PM) and visits Night Market on Winter 17.', pt: 'Passa as manhãs de Verão na Praia (08:00–12:00) e vai ao Mercado Noturno em Inverno 17.' }),
-    entry('museum_library', { en: 'Summer Afternoons (Ice Cream)', pt: 'Verão Tardes (Sorveteria)' }, { en: 'Runs the Ice Cream Stand just left of the Museum every Summer afternoon (12:00 PM–5:00 PM) unless raining.', pt: 'Fica na barraca de sorvete à esquerda do Museu todas as tardes de Verão (12:00–17:00), salvo se chover.' }),
-    entry('spa_railroad', { en: 'Winter Daily (Gym)', pt: 'Inverno Diário (Spa)' }, { en: 'Works out in the men’s locker room at the Bathhouse/Spa almost every Winter day (9:00 AM–3:00 PM).', pt: 'Treina no vestiário do Spa quase todos os dias de Inverno (09:00–15:00).' }),
-    entry('harveys_clinic', { en: 'Summer 16 (Checkup)', pt: 'Verão 16 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Summer 16 (10:30 AM–4:00 PM).', pt: 'Consulta anual na Clínica do Harvey em Verão 16 (10:30–16:00).' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  elliott: [
-    entry('elliotts_cabin', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'Writes at his desk inside his Beach cabin in the mornings (until ~11:30 AM) and stays indoors all day when raining.', pt: 'Escreve na mesa de sua cabana na Praia pela manhã (até ~11:30) e fica em casa o dia todo na chuva.' }, { isHome: true }),
-    entry('ocean_beach', { en: 'Beach Bridge & Winter 17', pt: 'Ponte da Praia e Inv 17' }, { en: 'Stands on the wooden beach bridge or north of Willy’s shop in afternoons; visits Night Market on Winter 17.', pt: 'Fica na ponte de madeira da praia ou perto da loja do Willy à tarde; vai ao Mercado Noturno em Inverno 17.' }),
-    entry('museum_library', { en: 'Tue / Wed / Fri / Sat Afternoons', pt: 'Tardes Ter / Qua / Sex / Sáb' }, { en: 'Reads in the Library / Museum (11:30 AM–5:30 PM on rainy-free Tue/Fri/Fall/Winter days).', pt: 'Lê na Biblioteca / Museu (11:30–17:30 em dias sem chuva de Ter/Sex/Out/Inv).' }),
-    entry('pierres_store', { en: 'Thursdays (11:30 AM–5:00 PM)', pt: 'Quintas (11:30–17:00)' }, { en: 'Visits Pierre’s General Store on Thursday afternoons.', pt: 'Visita o Armazém do Pierre nas tardes de Quinta-feira.' }),
-    entry('stardrop_saloon', { en: 'Fridays & Sundays (6+ Hearts)', pt: 'Sextas e Domingos' }, { en: 'Visits the Stardrop Saloon in the evening (5:00 PM–11:40 PM) on Fridays/Sundays.', pt: 'Vai ao Saloon Fruta Estrelar à noite (17:00–23:40) às Sextas e Domingos.' }),
-    entry('harveys_clinic', { en: 'Summer 9 (Checkup)', pt: 'Verão 9 (Consulta)' }, { en: 'Checkup appointment at Harvey’s Clinic on Summer 9.', pt: 'Consulta na Clínica do Harvey em Verão 9.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  emily: [
-    entry('willow_lane_2', { en: 'Home · Mornings / Tue Aerobics', pt: 'Casa · Manhãs' }, { en: 'At 2 Willow Lane sewing or tending her parrot until ~3:30 PM (Tuesdays goes to Caroline’s aerobics class at Pierre’s).', pt: 'Em casa costurando até ~15:30 (às Terças vai à aula de aeróbica no Pierre).' }, { isHome: true }),
-    entry('stardrop_saloon', { en: 'Daily Work (4:00 PM–12:30 AM)', pt: 'Trabalho Diário (16:00–00:30)' }, { en: 'Works evening shifts behind the bar at Stardrop Saloon every day except Fridays once the Community Center is restored.', pt: 'Trabalha no Saloon Fruta Estrelar todas as noites (16:00–00:30), exceto Sextas após concluir o CC.' }),
-    entry('community_center', { en: 'Fridays (CC Restored)', pt: 'Sextas (CC Restaurado)' }, { en: 'Spends Fridays in the Crafts Room once the Community Center is restored.', pt: 'Passa as Sextas na Sala de Artesanato após o Centro Comunitário ser restaurado.' }),
-    entry('harveys_clinic', { en: 'Winter 11 (Checkup)', pt: 'Inverno 11 (Consulta)' }, { en: 'Clinic checkup on Winter 11.', pt: 'Consulta médica na Clínica em Inverno 11.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Attends the Night Market on Winter 15.', pt: 'Visita o Mercado Noturno em Inverno 15.' }),
-    resortEntry({ en: 'never on Fall 15', pt: 'nunca em Out 15' }),
-    entry(
-      'calico_oasis',
-      { en: 'Fall 15 & Desert Festival (Spr 15–17)', pt: 'Outono 15 e Festival (Prim 15–17)' },
+export function getVillagerScheduleSpots(villager: Villager): VillagerMapSpotEntry[] {
+  const profile = VILLAGER_WIKI_SCHEDULES[villager.id];
+  if (!profile) {
+    return [
       {
-        en: 'Takes the Bus on Fall 15 to spend Sandy’s birthday at the Oasis, AND hosts the Outfit Services booth every day of the Desert Festival (Spring 15–17).',
-        pt: 'Pega o ônibus em Outono 15 para visitar o aniversário da Sandy no Oásis e comanda a barraca de Roupas nos 3 dias do Festival do Deserto (Primavera 15–17).',
+        spot: MAP_SPOTS.pierres_store,
+        isHome: true,
+        condition: { en: 'Pelican Town', pt: 'Vila Pelicanos' },
+        schedule: villager.location,
       },
-      { isDesert: true },
-    ),
-  ],
-  haley: [
-    entry('willow_lane_2', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'Inside 2 Willow Lane until 11:00 AM and all day when raining.', pt: 'Dentro de casa até 11:00 e o dia inteiro quando chove.' }, { isHome: true }),
-    entry('town_fountain', { en: 'Spring/Fall/Winter (11:00 AM–4:30 PM)', pt: 'Prim/Out/Inv (11:00–16:30)' }, { en: 'Stands near the Fountain south of the Community Center on non-rainy Tue–Sun afternoons in Spring, Fall, and Winter.', pt: 'Fica perto da Fonte da Praça das 11:00 às 16:30 de Ter–Dom na Primavera, Outono e Inverno.' }),
-    entry('ocean_beach', { en: 'Summer Mornings (10:30 AM–1:30 PM)', pt: 'Verão (10:30–13:30)' }, { en: 'Relaxes at The Beach every sunny Summer morning before visiting the Ice Cream Stand.', pt: 'Fica na Praia nas manhãs ensolaradas de Verão antes de ir à sorveteria.' }),
-    entry('museum_library', { en: 'Summer Afternoons (1:30 PM–5:00 PM)', pt: 'Verão Tardes (13:30–17:00)' }, { en: 'Stands by Alex’s Ice Cream Stand near the Museum in Summer afternoons.', pt: 'Fica perto da Sorveteria ao lado do Museu nas tardes de Verão.' }),
-    entry('marnies_ranch', { en: 'Mondays (Photo Spot)', pt: 'Segundas (Fotos)' }, { en: 'Walks into Cindersap Forest south of Marnie’s Ranch on Mondays (11:00 AM–4:30 PM) to take photos.', pt: 'Vai para a Floresta ao sul do Rancho da Marnie às Segundas (11:00–16:30) tirar fotos.' }),
-    entry('harveys_clinic', { en: 'Winter 9 (Checkup)', pt: 'Inverno 9 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Winter 9.', pt: 'Consulta na Clínica em Inverno 9.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15–16', 'Spring 15–16'),
-  ],
-  harvey: [
-    entry('harveys_clinic', { en: 'Clinic · Mornings / Tue & Thu', pt: 'Clínica · Manhãs / Ter e Qui' }, { en: 'Mans the clinic counter mornings until 12:00 PM (all day Tue/Thu for villager checkups). Goes upstairs at noon on rainy days.', pt: 'Atende no balcão pela manhã até 12:00 (dia todo Ter/Qui para consultas). Sobe para o quarto ao meio-dia na chuva.' }, { isHome: true }),
-    entry('town_fountain', { en: 'Mon / Wed / Fri Afternoons', pt: 'Tardes Seg / Qua / Sex' }, { en: 'Takes walks around the Town Fountain & park bench (12:00 PM–5:30 PM).', pt: 'Caminha perto da Fonte da Vila e parque nas tardes (12:00–17:30).' }),
-    entry('museum_library', { en: 'Saturdays (1:00 PM–4:30 PM)', pt: 'Sábados (13:00–16:30)' }, { en: 'Reads in the Museum / Library on Saturday afternoons.', pt: 'Lê na Biblioteca / Museu nas tardes de Sábado.' }),
-    entry('stardrop_saloon', { en: 'Fri & Rainy Evenings (5:30 PM–10:00 PM)', pt: 'Sex e Chuva (17:30–22:00)' }, { en: 'Has dinner at the Stardrop Saloon on Friday and rainy evenings.', pt: 'Janta no Saloon Fruta Estrelar às Sextas e noites de chuva.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Visits the Night Market on Winter 15.', pt: 'Visita o Mercado Noturno em Inverno 15.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15–17', 'Spring 15–17', { en: 'runs Harvey’s Medical Station', pt: 'atende na Estação Médica' }),
-  ],
-  leah: [
-    entry('leahs_cottage', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'Sculpts in her cottage until 12:00 PM (or 4:00 PM when raining).', pt: 'Esculpe em sua cabana até 12:00 (ou 16:00 em dias de chuva).' }, { isHome: true }),
-    entry('forest_pond', { en: 'Tue / Wed / Thu / Sun Afternoons', pt: 'Tardes Ter / Qua / Qui / Dom' }, { en: 'Sketches by the Forest River/Pond or north of Marnie’s (and visits the Tide Pools in Summer once the 300-wood beach bridge is repaired).', pt: 'Desenha perto do rio/lago da Floresta (e visita a Praia Leste no Verão após consertar a ponte de 300 madeiras).' }),
-    entry('pierres_store', { en: 'Mondays (11:30 AM–5:00 PM)', pt: 'Segundas (11:30–17:00)' }, { en: 'Shops at Pierre’s General Store on Mondays.', pt: 'Faz compras no Armazém do Pierre às Segundas-feiras.' }),
-    entry('stardrop_saloon', { en: 'Fri / Sat & Rain (4:00 PM–11:40 PM)', pt: 'Sex / Sáb e Chuva (16:00–23:40)' }, { en: 'Relaxes at the Stardrop Saloon on Friday/Saturday nights and rainy evenings.', pt: 'Fica no Saloon às noites de Sexta, Sábado e dias de chuva.' }),
-    entry('harveys_clinic', { en: 'Spring 16 (Checkup)', pt: 'Primavera 16 (Consulta)' }, { en: 'Checkup at Harvey’s Clinic on Spring 16 (10:30 AM–4:00 PM).', pt: 'Consulta na Clínica em Primavera 16 (10:30–16:00).' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  maru: [
-    entry('carpenter_shop', { en: 'Home · Mornings / Wed / Fri / Sat', pt: 'Casa · Manhãs / Qua / Sex / Sáb' }, { en: 'Stays in her workshop at Carpenter’s Shop mornings and all rainy days.', pt: 'Fica em sua oficina na Carpintaria pelas manhãs e o dia todo quando chove.' }, { isHome: true }),
-    entry('harveys_clinic', { en: 'Tue & Thu Work (8:00 AM–4:30 PM)', pt: 'Trabalho Ter e Qui (08:00–16:30)' }, { en: 'Works as Harvey’s nurse at the Clinic every Tuesday and Thursday.', pt: 'Trabalha como enfermeira na Clínica do Harvey todas as Terças e Quintas.' }),
-    entry('town_fountain', { en: 'Mon & Sun Afternoons (1:30 PM–5:00 PM)', pt: 'Tardes Seg e Dom (13:30–17:00)' }, { en: 'Sits on the bench south of the Community Center / Town Square.', pt: 'Senta-se no banco da Praça abaixo do Centro Comunitário.' }),
-    entry('community_center', { en: 'Community Center (Restored)', pt: 'Centro Comunitário (Restaurado)' }, { en: 'Uses the Crafts/Boiler room area when the Community Center is restored.', pt: 'Frequenta o Centro Comunitário após ser restaurado.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 16)', pt: 'Mercado Noturno (Inv 16)' }, { en: 'Visits the Night Market on Winter 16.', pt: 'Visita o Mercado Noturno em Inverno 16.' }),
-    resortEntry({ en: 'never Tue/Thu', pt: 'nunca Ter/Qui' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  penny: [
-    entry('penny_trailer', { en: 'Home · Mornings / Rain / Winter 15', pt: 'Casa · Manhãs / Chuva / Inv 15' }, { en: 'Reads or cleans in the Trailer in mornings and stays inside on rainy days (or visits the Museum).', pt: 'Lê ou arruma o Trailer pelas manhãs e em dias de chuva (ou vai ao Museu).' }, { isHome: true }),
-    entry('museum_library', { en: 'Tue / Wed / Fri Tutoring (9:00 AM–2:20 PM)', pt: 'Aulas Ter / Qua / Sex (09:00–14:20)' }, { en: 'Tutors Jas and Vincent at the Museum Library every Tue, Wed, and Fri (plus rainy days).', pt: 'Dá aulas a Jas e Vincent na Biblioteca do Museu toda Terça, Quarta e Sexta (e na chuva).' }),
-    entry('town_fountain', { en: 'Sat Playground & Sun/Mon/Thu', pt: 'Sáb Parquinho e Dom/Seg/Qui' }, { en: 'Takes Jas & Vincent to the Playground north of Pierre’s on Saturdays (10:00 AM–3:00 PM); reads near Town benches on Sun/Mon/Thu.', pt: 'Leva Jas e Vincent ao parquinho aos Sábados (10:00–15:00) e lê na Praça Dom/Seg/Qui.' }),
-    entry('willow_lane_1', { en: 'Tue / Wed / Fri (2:20 PM–5:50 PM)', pt: 'Ter / Qua / Sex (14:20–17:50)' }, { en: 'Escorts Vincent home to 1 Willow Lane after tutoring.', pt: 'Acompanha Vincent até casa na Alameda do Salgueiro, 1 após a aula.' }),
-    entry('harveys_clinic', { en: 'Winter 4 (Checkup)', pt: 'Inverno 4 (Consulta)' }, { en: 'Annual clinic checkup on Winter 4.', pt: 'Consulta anual na Clínica em Inverno 4.' }),
-    resortEntry({ en: 'never Tue/Wed/Fri', pt: 'nunca Ter/Qua/Sex' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  sam: [
-    entry('willow_lane_1', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'Plays guitar or practices kickflips outside 1 Willow Lane in the mornings; stays inside on rainy days.', pt: 'Toca guitarra ou anda de skate em frente de casa pela manhã; fica dentro na chuva.' }, { isHome: true }),
-    entry('jojamart', { en: 'Mon & Wed Work (Before CC)', pt: 'Trabalho Seg e Qua (Antes do CC)' }, { en: 'Works part-time sweeping/stocking at JojaMart (12:30 PM–5:30 PM) until the Community Center is completed.', pt: 'Trabalha no Mercado Joja às Segundas e Quartas (12:30–17:30) antes de concluir o Centro Comunitário.' }),
-    entry('museum_library', { en: 'Mon & Wed Work (CC Restored)', pt: 'Trabalho Seg e Qua (CC Restaurado)' }, { en: 'Sweeps floors at the Museum on Mondays and Wednesdays after the Community Center is restored.', pt: 'Trabalha limpando o Museu às Segundas e Quartas após o Centro Comunitário ser restaurado.' }),
-    entry('stardrop_saloon', { en: 'Fri / Sat & Rain (3:00 PM–9:00 PM)', pt: 'Sex / Sáb e Chuva (15:00–21:00)' }, { en: 'Plays pool at the Stardrop Saloon with Sebastian & Abigail on Fridays, Saturdays, and rainy afternoons.', pt: 'Joga sinuca no Saloon com Sebastian e Abigail às Sextas, Sábados e tardes de chuva.' }),
-    entry('ocean_beach', { en: 'Summer Afternoons & Winter 17', pt: 'Verão Tardes e Inv 17' }, { en: 'Hangs out on The Beach in Summer and attends the Night Market on Winter 17.', pt: 'Vai à Praia nas tardes de Verão e ao Mercado Noturno em Inverno 17.' }),
-    entry('harveys_clinic', { en: 'Fall 11 (Checkup)', pt: 'Outono 11 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Fall 11.', pt: 'Consulta na Clínica em Outono 11.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  sebastian: [
-    entry('carpenter_shop', { en: 'Home · Basement Daily', pt: 'Casa · Porão Diário' }, { en: 'Works on his computer in the Carpenter’s Shop basement most mornings/afternoons until 6:30 PM (exits kitchen ~3:00 PM).', pt: 'Fica no computador no porão da Carpintaria até 18:30 (passa na cozinha ~15:00).' }, { isHome: true }),
-    entry('mountain_lake', { en: 'Evenings 6:30 PM–9:30 PM', pt: 'Noites 18:30–21:30' }, { en: 'Stands smoking by the Mountain Lake shore every clear evening after 6:30 PM.', pt: 'Fica na margem do Lago da Montanha quase toda noite sem chuva após as 18:30.' }),
-    entry('stardrop_saloon', { en: 'Fridays 3:00 PM–9:10 PM', pt: 'Sextas 15:00–21:10' }, { en: 'Plays pool with Sam and Abigail at the Stardrop Saloon every Friday.', pt: 'Joga sinuca com Sam e Abigail no Saloon toda Sexta-feira (15:00–21:10).' }),
-    entry('willow_lane_1', { en: 'Saturdays 12:00 PM–5:30 PM', pt: 'Sábados 12:00–17:30' }, { en: 'Visits Sam at 1 Willow Lane on Saturday afternoons.', pt: 'Visita o Sam na Alameda do Salgueiro, 1 nas tardes de Sábado.' }),
-    entry('spa_railroad', { en: 'Mon / Summer / Rain Days', pt: 'Seg / Verão / Dias de Chuva' }, { en: 'Hangs out near the Railroad / cliff on select days or stands at the Beach pier in Rain.', pt: 'Passeia perto da Ferrovia ou vai ao píer da Praia em dias de chuva.' }),
-    entry('ocean_beach', { en: 'Rainy Afternoons & Winter 15', pt: 'Chuva (Píer) e Inv 15' }, { en: 'Sometimes stands at the end of the Beach pier when raining, and visits Night Market on Winter 15.', pt: 'Às vezes fica na ponta do píer da Praia na chuva; visita o Mercado Noturno em Inverno 15.' }),
-    entry('harveys_clinic', { en: 'Summer 4 (Checkup)', pt: 'Verão 4 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Summer 4.', pt: 'Consulta médica na Clínica em Verão 4.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  shane: [
-    entry('marnies_ranch', { en: 'Home · Weekends & After CC', pt: 'Casa · Fins de semana / Após CC' }, { en: 'At Marnie’s Ranch mornings and weekends; stays around the Ranch/Coop most of the day once the Community Center is completed.', pt: 'No Rancho da Marnie de manhã e fins de semana; passa o dia no rancho após concluir o Centro Comunitário.' }, { isHome: true }),
-    entry('jojamart', { en: 'Mon–Fri Work (Before CC)', pt: 'Trabalho Seg–Sex (Antes do CC)' }, { en: 'Stocks shelves at JojaMart (9:00 AM–5:00 PM) Mon–Fri (and rainy weekends) while JojaMart is open.', pt: 'Trabalha no Mercado Joja (09:00–17:00) de Seg–Sex e fins de semana de chuva enquanto o Joja está aberto.' }),
-    entry('stardrop_saloon', { en: 'Daily Evenings (5:00 PM–11:00 PM)', pt: 'Noites Diárias (17:00–23:00)' }, { en: 'Relaxes at the Stardrop Saloon every evening from 5:00 PM to 11:00 PM.', pt: 'Frequenta o Saloon Fruta Estrelar todas as noites das 17:00 às 23:00.' }),
-    entry('community_center', { en: 'Weekdays (CC Restored)', pt: 'Dias úteis (CC Restaurado)' }, { en: 'Occasionally visits the Community Center after it is restored.', pt: 'Ocasionalmente visita o Centro Comunitário após ser restaurado.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Attends the Night Market on Winter 15.', pt: 'Visita o Mercado Noturno em Inverno 15.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  caroline: [
-    entry('pierres_store', { en: 'Home · Sunroom & Tue Aerobics', pt: 'Casa · Jardim e Aeróbica Ter' }, { en: 'Inside Pierre’s Store or her Sunroom mornings; hosts Tuesday aerobics class (10:00 AM–4:00 PM) with Robin, Marnie, Emily, and Jodi.', pt: 'Em casa ou no jardim interno pela manhã; recebe a aula de aeróbica às Terças (10:00–16:00).' }, { isHome: true }),
-    entry('town_fountain', { en: 'Wed / Fri / Sun Afternoons', pt: 'Tardes Qua / Sex / Dom' }, { en: 'Chats with Jodi near the Town Square / Fountain.', pt: 'Conversa com Jodi perto da Fonte e Praça da Vila.' }),
-    entry('museum_library', { en: 'Wednesdays Afternoon', pt: 'Quartas à tarde' }, { en: 'Visits the Library / Museum on Wednesday afternoons.', pt: 'Visita a Biblioteca / Museu nas tardes de Quarta.' }),
-    entry('community_center', { en: 'Saturdays (CC Restored)', pt: 'Sábados (CC Restaurado)' }, { en: 'Visits the Community Center on Saturdays once restored.', pt: 'Visita o Centro Comunitário aos Sábados após restaurado.' }),
-    entry('harveys_clinic', { en: 'Fall 25 (Checkup)', pt: 'Outono 25 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Fall 25.', pt: 'Consulta na Clínica em Outono 25.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  clint: [
-    entry('blacksmith', { en: 'Shop · 9:00 AM–4:00 PM (Not Fri w/ CC)', pt: 'Ferreiro · 09:00–16:00 (Fecha Sex c/ CC)' }, { en: 'Runs the Blacksmith counter Sat–Thu (9:00 AM–4:00 PM). Also open Fridays until the Community Center is completed.', pt: 'Atende no Ferreiro de Sáb–Qui (09:00–16:00). Também abre às Sextas antes de concluir o CC.' }, { isHome: true }),
-    entry('community_center', { en: 'Fridays (CC Restored, No Rain)', pt: 'Sextas (CC Restaurado, sem chuva)' }, { en: 'Spends Fridays inspecting the Boiler Room once the Community Center is restored (unless raining).', pt: 'Passa as Sextas na Sala da Caldeira do Centro Comunitário após restaurá-lo (salvo chuva).' }),
-    entry('stardrop_saloon', { en: 'Daily Evenings (7:00 PM–12:00 AM)', pt: 'Noites Diárias (19:00–00:00)' }, { en: 'Sits at the Stardrop Saloon every evening from 7:00 PM until midnight.', pt: 'Vai ao Saloon Fruta Estrelar todas as noites das 19:00 até meia-noite.' }),
-    entry('harveys_clinic', { en: 'Winter 16 (Checkup)', pt: 'Inverno 16 (Consulta)' }, { en: 'Checkup at Harvey’s Clinic on Winter 16.', pt: 'Consulta na Clínica em Inverno 16.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Attends the Night Market on Winter 15.', pt: 'Visita o Mercado Noturno em Inverno 15.' }),
-    resortEntry({ en: 'Fridays only', pt: 'apenas Sextas' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  demetrius: [
-    entry('carpenter_shop', { en: 'Home · Lab & Rainy Days', pt: 'Casa · Laboratório e Chuva' }, { en: 'Studies in his Mountain home laboratory mornings and stays inside during Rain.', pt: 'Pesquisa em seu laboratório na Carpintaria pela manhã e em dias de chuva.' }, { isHome: true }),
-    entry('mountain_lake', { en: 'Clear Afternoons (Lake / Cliff)', pt: 'Tardes sem Chuva (Lago)' }, { en: 'Collects samples near Mountain Lake & Fountain in sunny afternoons.', pt: 'Coleta amostras perto do Lago da Montanha e da Fonte em tardes sem chuva.' }),
-    entry('stardrop_saloon', { en: 'Fridays (6:30 PM–11:30 PM)', pt: 'Sextas (18:30–23:30)' }, { en: 'Dances with Robin at the Stardrop Saloon every Friday night.', pt: 'Dança com Robin no Saloon toda Sexta-feira à noite.' }),
-    entry('harveys_clinic', { en: 'Summer 25 (Checkup)', pt: 'Verão 25 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Summer 25.', pt: 'Consulta na Clínica em Verão 25.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  dwarf: [
-    entry('the_mines', { en: 'Every Day · Always Inside Mines', pt: 'Todos os dias · Sempre nas Minas' }, { en: 'Stays permanently in the eastern alcove of The Mines entrance behind the breakable rock (requires Steel Pickaxe or Bomb). Never visits Calico Desert.', pt: 'Fica sempre na sala à direita da entrada das Minas atrás da pedra quebrável (Picareta de Aço ou Bomba). Nunca vai ao Deserto.' }, { isHome: true }),
-  ],
-  evelyn: [
-    entry('river_road_1', { en: 'Home · Mornings / Rain / Evenings', pt: 'Casa · Manhãs / Chuva / Noites' }, { en: 'Bakes in her kitchen at 1 River Road mornings, rainy days, and evenings.', pt: 'Assa doces em casa na Rua do Rio, 1 pela manhã, na chuva e à noite.' }, { isHome: true }),
-    entry('town_fountain', { en: 'Clear Days · Town Gardens', pt: 'Dias sem Chuva · Jardins' }, { en: 'Tends the Town Square flower beds and sits outside around midday.', pt: 'Cuida dos canteiros da Praça da Vila por volta do meio-dia.' }),
-    entry('community_center', { en: 'Mon / Thu / Sat (CC Restored)', pt: 'Seg / Qui / Sáb (CC Restaurado)' }, { en: 'Visits the Community Center on Mondays, Thursdays, and Saturdays after restoration.', pt: 'Visita o Centro Comunitário às Segundas, Quintas e Sábados após restaurado.' }),
-    entry('harveys_clinic', { en: '2nd & 23rd of Every Season', pt: 'Dias 2 e 23 de Cada Estação' }, { en: 'Has her own checkup on the 2nd of every season and accompanies George on the 23rd.', pt: 'Consulta própria no dia 2 de cada estação e acompanha George no dia 23.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 17)', pt: 'Mercado Noturno (Inv 17)' }, { en: 'Attends the Night Market on Winter 17. Never visits Ginger Island Resort.', pt: 'Visita o Mercado Noturno em Inverno 17. Nunca vai ao Resort da Ilha.' }),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  george: [
-    entry('river_road_1', { en: 'Home · Almost All Day', pt: 'Casa · Quase Todo o Dia' }, { en: 'Watches TV in the living room at 1 River Road most days; rolls outside near the tree on sunny Summer Fridays & Sundays.', pt: 'Assiste TV em casa quase todo o dia; sai para a praça em Sextas de Verão e Domingos sem chuva.' }, { isHome: true }),
-    entry('town_fountain', { en: 'Sundays & Summer Fridays', pt: 'Domingos e Sextas de Verão' }, { en: 'Sits outdoors near Town Square on sunny Summer Fridays and Sunday afternoons.', pt: 'Fica ao ar livre perto da Praça em Sextas de Verão e tardes de Domingo.' }),
-    entry('harveys_clinic', { en: '23rd of Every Season (Checkup)', pt: 'Dia 23 de Cada Estação' }, { en: 'Monthly checkup at Harvey’s Clinic on the 23rd of every season with Evelyn.', pt: 'Consulta na Clínica no dia 23 de cada estação acompanhado pela Evelyn.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 17)', pt: 'Mercado Noturno (Inv 17)' }, { en: 'Visits the Night Market on Winter 17. Never visits Ginger Island Resort.', pt: 'Visita o Mercado Noturno em Inverno 17. Nunca vai ao Resort da Ilha.' }),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  gus: [
-    entry('stardrop_saloon', { en: 'Work · Daily 12:00 PM–12:30 AM', pt: 'Trabalho · 12:00–00:30 Diário' }, { en: 'Tends the Stardrop Saloon bar daily from noon until 12:30 AM (open all rainy days).', pt: 'Fica no balcão do Saloon diariamente do meio-dia até 00:30 (e em dias de chuva).' }, { isHome: true }),
-    entry('pierres_store', { en: 'Mondays Morning (8:30 AM–11:30 AM)', pt: 'Segundas de Manhã (08:30–11:30)' }, { en: 'Buys fresh produce at Pierre’s General Store on Monday mornings.', pt: 'Compra ingredientes no Armazém do Pierre nas manhãs de Segunda-feira.' }),
-    entry('community_center', { en: 'Tuesdays (CC Restored)', pt: 'Terças (CC Restaurado)' }, { en: 'Visits the Community Center kitchen/pantry on Tuesdays once restored.', pt: 'Visita o Centro Comunitário às Terças após ser restaurado.' }),
-    entry('harveys_clinic', { en: 'Fall 4 (Checkup)', pt: 'Outono 4 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Fall 4.', pt: 'Consulta na Clínica em Outono 4.' }),
-    resortEntry({ en: 'leaves cash box at bar', pt: 'deixa caixa no balcão' }),
-    desertFestivalEntry('Primavera 15', 'Spring 15', { en: 'plus may cook at the Chef stall', pt: 'e pode cozinhar na barraca do Chef' }),
-  ],
-  jas: [
-    entry('marnies_ranch', { en: 'Home · Mornings / Rain / Evenings', pt: 'Casa · Manhãs / Chuva / Noites' }, { en: 'At Marnie’s Ranch in mornings, evenings, and all day when raining.', pt: 'No Rancho da Marnie de manhã, à noite e em dias de chuva.' }, { isHome: true }),
-    entry('museum_library', { en: 'Tue / Wed / Fri (9:00 AM–2:20 PM)', pt: 'Ter / Qua / Sex (09:00–14:20)' }, { en: 'Tutored by Penny at the Museum Library on Tuesdays, Wednesdays, and Fridays.', pt: 'Tem aulas com a Penny no Museu todas as Terças, Quartas e Sextas.' }),
-    entry('town_fountain', { en: 'Saturdays (10:00 AM–3:00 PM)', pt: 'Sábados (10:00–15:00)' }, { en: 'Plays at the Town Playground north of Pierre’s on Saturdays.', pt: 'Brinca no Parquinho ao norte do Pierre aos Sábados.' }),
-    entry('forest_pond', { en: 'Clear Afternoons / Sun', pt: 'Tardes / Domingos' }, { en: 'Jumps rope under the big tree south of Marnie’s Ranch on clear days & Sundays.', pt: 'Pula corda perto da árvore ao sul do Rancho em dias sem chuva e Domingos.' }),
-    entry('harveys_clinic', { en: 'Winter 18 (Checkup)', pt: 'Inverno 18 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Winter 18 (and accompanied on 9th/23rd).', pt: 'Consulta na Clínica em Inverno 18.' }),
-    resortEntry({ en: 'with an adult', pt: 'com um adulto' }),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  jodi: [
-    entry('willow_lane_1', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'At 1 Willow Lane mornings and on rainy days.', pt: 'Na Alameda do Salgueiro, 1 de manhã e em dias de chuva.' }, { isHome: true }),
-    entry('pierres_store', { en: 'Tue Aerobics & Sun/Thu Morning', pt: 'Aeróbica Ter e Compras' }, { en: 'Attends Caroline’s Tuesday aerobics class at Pierre’s (1:00 PM–4:00 PM) and shops there once CC is complete.', pt: 'Vai à aula de aeróbica às Terças no Pierre (13:00–16:00) e faz compras lá após o CC.' }),
-    entry('jojamart', { en: 'Mon / Wed / Sat (Before CC)', pt: 'Seg / Qua / Sáb (Antes do CC)' }, { en: 'Shops at JojaMart when it is still open.', pt: 'Faz compras no Mercado Joja enquanto ele estiver aberto.' }),
-    entry('community_center', { en: 'Wed / Fri / Sat (CC Restored)', pt: 'Qua / Sex / Sáb (CC Restaurado)' }, { en: 'Visits the Community Center on Wed/Fri/Sat after restoration.', pt: 'Visita o Centro Comunitário Qua/Sex/Sáb após ser restaurado.' }),
-    entry('harveys_clinic', { en: 'Spring 11 & Spring 18', pt: 'Primavera 11 e Primavera 18' }, { en: 'Brings Vincent on Spring 11 and has her own checkup on Spring 18.', pt: 'Acompanha Vincent em Prim 11 e tem consulta própria em Prim 18.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  kent: [
-    entry('willow_lane_1', { en: 'Home · Year 2+ Mornings & Rain', pt: 'Casa · Ano 2+ Manhãs e Chuva' }, { en: 'Arrives Spring 1, Year 2. Home in mornings until ~1:00 PM and rainy mornings.', pt: 'Chega em Prim 1, Ano 2. Fica em casa até ~13:00 e manhãs de chuva.' }, { isHome: true }),
-    entry('town_river', { en: 'Mon–Thu Afternoons (River/Trees)', pt: 'Tardes Seg–Qui (Rio/Árvores)' }, { en: 'Stands quietly by the trees near the river/town south edge on Mon–Thu afternoons.', pt: 'Fica observando perto das árvores ao sul da vila nas tardes de Seg–Qui.' }),
-    entry('stardrop_saloon', { en: 'Fri / Sat Evenings & Rain 2:00 PM', pt: 'Sex / Sáb Noite e Chuva 14:00' }, { en: 'Visits the Stardrop Saloon on Friday & Saturday evenings and rainy afternoons (2:00 PM+).', pt: 'Vai ao Saloon nas noites de Sexta, Sábado e tardes de chuva (14:00+).' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  krobus: [
-    entry('the_sewers', { en: 'Every Day · Always Inside Sewers', pt: 'Todos os dias · Sempre nos Esgotos' }, { en: 'Lives permanently in The Sewers (Rusty Key after 60 Museum donations). Only leaves if invited to the Movie Theater or as your roommate. Never visits Calico Desert.', pt: 'Vive nos Esgotos (Chave Enferrujada após 60 doações no Museu). Só sai se convidado ao Cinema ou morando na Fazenda. Nunca vai ao Deserto.' }, { isHome: true }),
-  ],
-  leo: [
-    entry('ginger_jungle', { en: 'Ginger Island (< 6 Hearts)', pt: 'Ilha Gengibre (< 6 Corações)' }, { en: 'Lives in the Jungle Treehouse on east Ginger Island until reaching 6 hearts; walks Island South docks on Tuesdays.', pt: 'Vive na Casa na Árvore a leste da Ilha Gengibre antes de 6 corações; visita o píer sul às Terças.' }, { isHome: true }),
-    entry('linus_tent', { en: 'Mountain Treehouse (6+ Hearts)', pt: 'Montanha (6+ Corações)' }, { en: 'Moves permanently to the treehouse above Linus’s tent after his 6-heart event!', pt: 'Muda-se definitivamente para a casa na árvore ao lado do Linus após o evento de 6 corações!' }),
-    entry('museum_library', { en: '6+ Hearts · Tue / Wed / Fri', pt: '6+ Corações · Ter / Qua / Sex' }, { en: 'Joins Penny’s Museum classes with Jas and Vincent after moving to the Valley.', pt: 'Participa das aulas no Museu com Jas e Vincent após se mudar para o Vale.' }),
-    entry('mountain_lake', { en: '6+ Hearts · Afternoons w/ Linus', pt: '6+ Corações · Tardes c/ Linus' }, { en: 'Hangs out by Mountain Lake with Linus in clear afternoons.', pt: 'Passa as tardes sem chuva com Linus perto do Lago da Montanha.' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  lewis: [
-    entry('mayors_manor', { en: 'Home · Mornings & Rain', pt: 'Casa · Manhãs e Chuva' }, { en: 'At Mayor’s Manor early mornings and during rain before heading to town or Saloon.', pt: 'Na Mansão do Prefeito de manhã cedo e em dias de chuva.' }, { isHome: true }),
-    entry('pierres_store', { en: 'Mon / Days 1 & 6 (Taxes)', pt: 'Seg / Dias 1 e 6 (Taxas)' }, { en: 'Inspects Pierre’s Store and collects town taxes on Mondays and days 1 & 6.', pt: 'Visita o Armazém do Pierre às Segundas e dias 1 e 6.' }),
-    entry('blacksmith', { en: 'Days 3, 20 & 24 (11:00 AM–3:00 PM)', pt: 'Dias 3, 20 e 24 (11:00–15:00)' }, { en: 'Visits Clint at the Blacksmith (and Museum) on the 3rd, 20th, and 24th.', pt: 'Visita o Ferreiro Clint nos dias 3, 20 e 24 de cada estação.' }),
-    entry('marnies_ranch', { en: 'Tuesdays & Days 15 / 20', pt: 'Terças e Dias 15 / 20' }, { en: 'Checks in at Marnie’s Ranch on Tuesdays and days 15 & 20.', pt: 'Visita o Rancho da Marnie às Terças e dias 15 e 20.' }),
-    entry('community_center', { en: 'Sundays (CC Restored)', pt: 'Domingos (CC Restaurado)' }, { en: 'Admires the restored Community Center on Sundays.', pt: 'Visita o Centro Comunitário restaurado aos Domingos.' }),
-    entry('stardrop_saloon', { en: 'Fridays & Rainy Evenings', pt: 'Sextas e Noites de Chuva' }, { en: 'Dines at the Stardrop Saloon on Friday nights and rainy evenings.', pt: 'Janta no Saloon nas noites de Sexta e dias de chuva.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15–17', 'Spring 15–17'),
-  ],
-  linus: [
-    entry('linus_tent', { en: 'Home · Mornings / Rain / Campfire', pt: 'Casa · Manhãs / Chuva / Fogueira' }, { en: 'By his tent campfire early mornings and nights; shelters inside during Rain (steps behind bush briefly).', pt: 'Na fogueira da barraca de manhã e à noite; fica dentro da barraca quando chove.' }, { isHome: true }),
-    entry('mountain_lake', { en: 'Spring/Summer/Fall Clear Days', pt: 'Prim/Ver/Out Dias sem Chuva' }, { en: 'Stands near the northern shore of Mountain Lake or by the bushes/trees in afternoons.', pt: 'Fica na margem norte do Lago da Montanha nas tardes sem chuva.' }),
-    entry('spa_railroad', { en: 'Winter Days (8:00 AM–2:00 PM)', pt: 'Inverno (08:00–14:00)' }, { en: 'Warms up inside the Bathhouse/Spa entrance during cold Winter days.', pt: 'Se aquece dentro da entrada do Spa nos dias frios de Inverno.' }),
-    entry('ocean_beach', { en: 'Night Market (Winter 15)', pt: 'Mercado Noturno (Inv 15)' }, { en: 'Visits the Night Market beach on Winter 15. Never visits Ginger Island Resort.', pt: 'Visita o Mercado Noturno em Inverno 15. Nunca vai ao Resort da Ilha.' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  marnie: [
-    entry('marnies_ranch', { en: 'Shop · Wed–Sun 9:00 AM–4:00 PM', pt: 'Rancho · Qua–Dom 09:00–16:00' }, { en: 'Runs the Ranch counter Wed–Sun (9:00 AM–4:00 PM) and stays home Mondays/Rain after morning errands.', pt: 'Atende no Rancho de Qua–Dom (09:00–16:00) e fica em casa na chuva.' }, { isHome: true }),
-    entry('pierres_store', { en: 'Tuesdays (10:30 AM–4:00 PM)', pt: 'Terças (10:30–16:00)' }, { en: 'Attends Tuesday aerobics class at Pierre’s (Ranch counter closed on Tuesdays!).', pt: 'Vai à aula de aeróbica no Pierre às Terças-feiras (Rancho fechado).' }),
-    entry('stardrop_saloon', { en: 'Daily Evenings (5:00 PM–11:00 PM)', pt: 'Noites Diárias (17:00–23:00)' }, { en: 'Socializes with Lewis and villagers at the Stardrop Saloon most evenings.', pt: 'Fica no Saloon Fruta Estrelar quase todas as noites (17:00–23:00).' }),
-    entry('harveys_clinic', { en: 'Fall 18 & Winter 18', pt: 'Outono 18 e Inverno 18' }, { en: 'Clinic checkup on Fall 18 and accompanies Jas on Winter 18.', pt: 'Consulta na Clínica em Outono 18 e acompanha Jas em Inverno 18.' }),
-    resortEntry({ en: 'Mon / Tue only', pt: 'apenas Seg / Ter' }),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  pam: [
-    entry('penny_trailer', { en: 'Home · Mornings (Until 8:30 / 12:00)', pt: 'Trailer · Manhãs' }, { en: 'Home in the Trailer until 8:30 AM (if Bus active) or until noon (if Bus not yet repaired).', pt: 'No Trailer até 08:30 (se Ônibus ativo) ou até 12:00 (se Ônibus quebrado).' }, { isHome: true }),
-    entry('bus_stop', { en: 'Bus Driver · Daily 10:10 AM–5:00 PM (Vault Done)', pt: 'Motorista · 10:10–17:00 (Cofre Concluído)' }, { en: 'Stands beside the Bus daily (10:10 AM–5:00 PM) once all Vault bundles are completed so you can ride to Calico Desert!', pt: 'Fica no Ponto de Ônibus diariamente (10:10–17:00) após concluir todos os conjuntos do Cofre!' }),
-    entry('jojamart', { en: '12:00 PM–4:00 PM (If Bus Broken)', pt: '12:00–16:00 (Se Ônibus Quebrado)' }, { en: 'Shops at JojaMart afternoons while the Bus is still broken.', pt: 'Vai ao Mercado Joja à tarde enquanto o ônibus ainda estiver quebrado.' }),
-    entry('stardrop_saloon', { en: 'Daily Evenings (5:00 PM–12:00 AM)', pt: 'Noites Diárias (17:00–00:00)' }, { en: 'Heads straight to the Stardrop Saloon every night at 5:00 PM.', pt: 'Vai direto para o Saloon todas as noites às 17:00.' }),
-    entry('harveys_clinic', { en: 'Spring 25 (Checkup)', pt: 'Primavera 25 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Spring 25.', pt: 'Consulta médica na Clínica em Primavera 25.' }),
-    resortEntry(),
-    desertFestivalEntry('Primavera 15–17', 'Spring 15–17', { en: 'drives the festival bus & attends Spring 16', pt: 'dirige o ônibus e passeia em Prim 16' }),
-  ],
-  pierre: [
-    entry('pierres_store', { en: 'Shop · 9:00 AM–5:00 PM (Closed Wed w/o CC)', pt: 'Armazém · 09:00–17:00 (Fecha Qua antes do CC)' }, { en: 'Behind the counter 9:00 AM–5:00 PM daily (closed Wednesdays until Community Center is restored).', pt: 'No balcão das 09:00 às 17:00 diariamente (fecha às Quartas antes de restaurar o CC).' }, { isHome: true }),
-    entry('stardrop_saloon', { en: 'Fridays Evenings (5:00 PM–11:00 PM)', pt: 'Sextas à Noite (17:00–23:00)' }, { en: 'Visits the Stardrop Saloon on Friday nights after closing the store.', pt: 'Vai ao Saloon nas noites de Sexta-feira após fechar a loja.' }),
-    entry('community_center', { en: 'After CC Restored', pt: 'Após Restaurar CC' }, { en: 'Store stays open 7 days/week once the Community Center is completed.', pt: 'Passa a abrir todos os dias da semana após concluir o Centro Comunitário.' }),
-    resortEntry({ en: 'leaves cash box on counter', pt: 'deixa caixa no balcão' }),
-    desertFestivalEntry('Primavera 15', 'Spring 15'),
-  ],
-  robin: [
-    entry('carpenter_shop', { en: 'Shop · Wed–Mon 9:00 AM–5:00 PM', pt: 'Carpintaria · Qua–Seg 09:00–17:00' }, { en: 'Runs the Carpenter’s Shop counter Wed–Mon (or works on your Farm when building/upgrading). Stays home on rainy days.', pt: 'Atende na Carpintaria de Qua–Seg (ou trabalha na sua Fazenda durante obras). Fica em casa na chuva.' }, { isHome: true }),
-    entry('pierres_store', { en: 'Tuesdays (10:00 AM–4:00 PM)', pt: 'Terças (10:00–16:00)' }, { en: 'Shop closed Tuesday for Caroline’s aerobics class at Pierre’s.', pt: 'Fecha às Terças para a aula de aeróbica na casa da Caroline/Pierre.' }),
-    entry('stardrop_saloon', { en: 'Fridays (7:00 PM–9:00 PM)', pt: 'Sextas (19:00–21:00)' }, { en: 'Dances with Demetrius at the Stardrop Saloon on Friday evenings.', pt: 'Dança com Demetrius no Saloon nas noites de Sexta-feira.' }),
-    entry('community_center', { en: 'Mondays (CC Restored)', pt: 'Segundas (CC Restaurado)' }, { en: 'Visits the restored Community Center on Mondays.', pt: 'Visita o Centro Comunitário restaurado às Segundas.' }),
-    entry('harveys_clinic', { en: 'Summer 18 (Checkup)', pt: 'Verão 18 (Consulta)' }, { en: 'Checkup at Harvey’s Clinic on Summer 18.', pt: 'Consulta na Clínica em Verão 18.' }),
-    resortEntry({ en: 'Tuesdays only', pt: 'apenas Terças' }),
-    desertFestivalEntry('Primavera 16', 'Spring 16'),
-  ],
-  sandy: [
-    entry('calico_oasis', { en: 'Oasis Shop · Daily 9:00 AM–11:50 PM (Bus Needed)', pt: 'Loja Oásis · 09:00–23:50 (Requer Ônibus)' }, { en: 'Always inside the Oasis shop in southwest Calico Desert (9:00 AM–11:50 PM). Requires repairing the Bus via the Vault Room.', pt: 'Sempre dentro da loja Oásis no Deserto Calico (09:00–23:50). Exige consertar o Ônibus na sala do Cofre.' }, { isHome: true }),
-    entry('calico_desert', { en: 'Fall 15 & Desert Festival (Spr 15–17)', pt: 'Outono 15 e Festival (Prim 15–17)' }, { en: 'Walks outside the Oasis with Emily on Fall 15 (her birthday) after 1:00 PM, and visits Emily’s outfit booth on Spring 15–17!', pt: 'Caminha pelo deserto com Emily em Outono 15 (aniversário dela) após 13:00, e fica na barraca da Emily em Primavera 15–17!' }, { isDesert: true }),
-  ],
-  vincent: [
-    entry('willow_lane_1', { en: 'Home · Mornings / Rain / Evenings', pt: 'Casa · Manhãs / Chuva / Noites' }, { en: 'At 1 Willow Lane mornings, evenings, and all day when raining (except Spring 11 clinic visit).', pt: 'Na Alameda do Salgueiro, 1 de manhã, à noite e em dias de chuva (salvo Prim 11).' }, { isHome: true }),
-    entry('museum_library', { en: 'Tue / Wed / Fri (9:00 AM–2:20 PM)', pt: 'Ter / Qua / Sex (09:00–14:20)' }, { en: 'Tutored by Penny at the Museum Library on Tue, Wed, and Fri.', pt: 'Tem aulas com a Penny na Biblioteca do Museu às Terças, Quartas e Sextas.' }),
-    entry('town_fountain', { en: 'Saturdays (10:00 AM–3:00 PM)', pt: 'Sábados (10:00–15:00)' }, { en: 'Plays at the Town Playground north of Pierre’s on Saturdays.', pt: 'Brinca no Parquinho ao norte do Pierre aos Sábados.' }),
-    entry('ocean_beach', { en: 'Summer Afternoons & Winter 16', pt: 'Verão Tardes e Inv 16' }, { en: 'Visits The Beach with Jodi in Summer and attends Night Market on Winter 16.', pt: 'Vai à Praia no Verão e ao Mercado Noturno em Inverno 16.' }),
-    entry('harveys_clinic', { en: 'Spring 11 (Checkup)', pt: 'Primavera 11 (Consulta)' }, { en: 'Clinic checkup with Jodi on Spring 11.', pt: 'Consulta na Clínica com Jodi em Primavera 11.' }),
-    resortEntry({ en: 'with an adult', pt: 'com um adulto' }),
-    desertFestivalEntry('Primavera 17', 'Spring 17'),
-  ],
-  willy: [
-    entry('fish_shop', { en: 'Shop · Sun–Fri 9:00 AM–5:00 PM', pt: 'Peixaria · Dom–Sex 09:00–17:00' }, { en: 'Runs the Fish Shop (9:00 AM–5:00 PM) Sun–Fri; closed Saturdays to fish unless raining. Also ferries players to Ginger Island.', pt: 'Atende na Peixaria (09:00–17:00) Dom–Sex; fecha aos Sábados para pescar, salvo se chover. Opera o barco da Ilha Gengibre.' }, { isHome: true }),
-    entry('ocean_beach', { en: 'Mornings (6:10 AM–8:50 AM) & Sat', pt: 'Manhãs (06:10–08:50) e Sáb' }, { en: 'Fishes on the main Beach dock before opening at 9 AM, all day Saturdays, and attends Night Market (Winter 15–17).', pt: 'Pesca no píer antes de abrir às 09:00, nos Sábados e no Mercado Noturno (Inv 15–17).' }),
-    entry('stardrop_saloon', { en: 'Winter & Rain Evenings (5:00 PM+)', pt: 'Inverno e Chuva (17:00+)' }, { en: 'Relaxes at the Stardrop Saloon evenings during Winter and rainy days.', pt: 'Vai ao Saloon Fruta Estrelar às noites durante o Inverno e dias de chuva.' }),
-    entry('harveys_clinic', { en: 'Spring 9 (Checkup)', pt: 'Primavera 9 (Consulta)' }, { en: 'Annual checkup at Harvey’s Clinic on Spring 9. Never visits the Ginger Island Resort itself.', pt: 'Consulta na Clínica em Primavera 9. Nunca visita o Resort como turista.' }),
-    desertFestivalEntry('Primavera 15–17', 'Spring 15–17'),
-  ],
-  wizard: [
-    entry('wizards_tower', { en: 'Every Day · Always Inside Tower', pt: 'Todos os dias · Sempre na Torre' }, { en: 'Stays permanently inside Wizard’s Tower (6:00 AM–11:00 PM daily, including rain). Never visits Calico Desert or Ginger Island Resort.', pt: 'Permanece sempre dentro da Torre do Feiticeiro (06:00–23:00 diariamente, inclusive na chuva). Nunca vai ao Deserto ou Resort.' }, { isHome: true }),
-  ],
-};
+    ];
+  }
 
-export function doesVillagerGoToDesert(villager: Villager): boolean {
-  const defs = VILLAGER_SCHEDULES[villager.id] ?? [];
-  return defs.some((d) => Boolean(d.isDesert));
-}
-
-export function getVillagerScheduleSpots(
-  villager: Villager,
-  busBundleCompleted = false,
-): VillagerMapSpotEntry[] {
-  const defs = VILLAGER_SCHEDULES[villager.id] ?? [
-    entry(
-      'pierres_store',
-      { en: 'Pelican Town', pt: 'Vila Pelicanos' },
-      {
-        en: villager.location.en,
-        pt: villager.location.pt,
-      },
-      { isHome: true },
-    ),
-  ];
-
+  const seasonal = getVillagerSeasonalSchedule(villager);
+  const allBlocks = seasonal.flatMap((s) => [
+    ...s.regularSchedule,
+    ...s.conditions,
+    ...s.specificDays,
+  ]);
   const entries: VillagerMapSpotEntry[] = [];
-  for (const def of defs) {
-    if (def.isDesert && !busBundleCompleted) {
-      continue;
-    }
-    const spot = MAP_SPOTS[def.spotId];
+  const seen = new Set<string>();
+
+  for (const spotId of profile.spotsOrder) {
+    if (seen.has(spotId)) continue;
+    const spot = MAP_SPOTS[spotId];
     if (!spot) continue;
+    seen.add(spotId);
+    const matchingBlock = allBlocks.find(
+      (blk) => blk.primarySpot.id === spotId || blk.steps.some((st) => st.spot.id === spotId),
+    );
+    const matchingStep = matchingBlock?.steps.find((st) => st.spot.id === spotId);
+    const isDesert = spot.region === 'desert';
     entries.push({
       spot,
-      isHome: def.isHome,
-      isDesert: def.isDesert,
-      condition: def.condition,
-      schedule: def.schedule,
+      isHome: spotId === profile.homeSpotId,
+      isDesert,
+      condition: matchingBlock?.title ?? MAP_REGION_LABELS[spot.region],
+      schedule: matchingStep?.text ?? spot.villagerHint,
     });
   }
 
   return entries;
 }
 
-export function getVillagerMapSpotIds(villager: Villager, busBundleCompleted = true): string[] {
-  return getVillagerScheduleSpots(villager, busBundleCompleted).map((e) => e.spot.id);
+export function getVillagerMapSpotIds(villager: Villager): string[] {
+  return getVillagerScheduleSpots(villager).map((e) => e.spot.id);
 }
 
-export function getVillagerMapLocations(
-  villager: Villager,
-  busBundleCompleted = true,
-): MapLocationSpot[] {
-  return getVillagerScheduleSpots(villager, busBundleCompleted).map((e) => e.spot);
+export function getVillagerMapLocations(villager: Villager): MapLocationSpot[] {
+  return getVillagerScheduleSpots(villager).map((e) => e.spot);
 }
 
 function mapFishLocationTextToSpotIds(enLocation: string): string[] {

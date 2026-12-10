@@ -51,7 +51,7 @@ export function MinesView({ lang }: MinesViewProps) {
           <div className="w-16 h-16 overflow-hidden stardew-slot shrink-0 flex items-center justify-center">
             {!imgError ? (
               <img
-                src="/src/assets/images/mine_cavern_crest_1796833308544.jpg"
+                src="src/assets/images/mine_cavern_crest_1796833308544.jpg"
                 alt={t(UI_TEXT.mines.title, lang)}
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
