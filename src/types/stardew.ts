@@ -2,7 +2,14 @@ export type Lang = 'en' | 'pt';
 
 export type Season = 'spring' | 'summer' | 'fall' | 'winter';
 
-export type SectionId = 'calendar' | 'villagers' | 'bundles' | 'mines' | 'crops' | 'fish';
+export type SectionId =
+  | 'calendar'
+  | 'villagers'
+  | 'bundles'
+  | 'mines'
+  | 'crops'
+  | 'fish'
+  | 'powers';
 
 export interface LocalizedText {
   en: string;
@@ -153,4 +160,19 @@ export interface Fish {
   bundle?: LocalizedText;
   isLegendary?: boolean;
   isNew16?: boolean;
+}
+
+export type SpecialPowerCategory = 'special_item' | 'power_book' | 'mastery';
+
+export interface SpecialPower {
+  id: string;
+  category: SpecialPowerCategory;
+  name: LocalizedText;
+  effect: LocalizedText;
+  sourceSummary: LocalizedText;
+  howToGet: LocalizedText[];
+  locationHint?: LocalizedText;
+  cost?: LocalizedText;
+  isNew16?: boolean;
+  iconKey: string;
 }

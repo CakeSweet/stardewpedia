@@ -407,6 +407,45 @@ const ALIAS_MAP: Record<string, string> = {
   "purple": "purple mushroom",
 };
 
+export const SPECIAL_POWER_SPRITES: Record<string, string> = {
+  forest_magic: 'sprites/forest_magic.png',
+  dwarvish_translation_guide: 'sprites/dwarvish_translation_guide.png',
+  rusty_key: 'sprites/rusty_key.png',
+  club_card: 'sprites/club_card.png',
+  special_charm: 'sprites/special_charm.png',
+  skull_key: 'sprites/skull_key.png',
+  magnifying_glass: 'sprites/magnifying_glass.png',
+  dark_talisman: 'sprites/dark_talisman.png',
+  magic_ink: 'sprites/magic_ink.png',
+  bears_knowledge: 'sprites/bears_knowledge.png',
+  spring_onion_mastery: 'sprites/spring_onion_mastery.png',
+  key_to_the_town: 'sprites/key_to_the_town.png',
+  price_catalogue: 'sprites/price_catalogue.png',
+  mapping_cave_systems: 'sprites/mapping_cave_systems.png',
+  way_of_the_wind_1: 'sprites/way_of_the_wind_1.png',
+  way_of_the_wind_2: 'sprites/way_of_the_wind_2.png',
+  monster_compendium: 'sprites/monster_compendium.png',
+  friendship_101: 'sprites/friendship_101.png',
+  jack_be_nimble: 'sprites/jack_be_nimble_jack_be_thick.png',
+  woodys_secret: 'sprites/woodys_secret.png',
+  raccoon_journal: 'sprites/raccoon_journal.png',
+  jewels_of_the_sea: 'sprites/jewels_of_the_sea.png',
+  dwarvish_safety_manual: 'sprites/dwarvish_safety_manual.png',
+  the_art_o_crabbing: 'sprites/the_art_o_crabbing.png',
+  the_alleyway_buffet: 'sprites/the_alleyway_buffet.png',
+  the_diamond_hunter: 'sprites/the_diamond_hunter.png',
+  book_of_mysteries: 'sprites/book_of_mysteries.png',
+  horse_the_book: 'sprites/horse_the_book.png',
+  treasure_appraisal_guide: 'sprites/treasure_appraisal_guide.png',
+  ol_slitherlegs: 'sprites/ol_slitherlegs.png',
+  animal_catalogue: 'sprites/animal_catalogue.png',
+  farming_mastery: 'sprites/farming_mastery.png',
+  mining_mastery: 'sprites/mining_mastery.png',
+  foraging_mastery: 'sprites/foraging_mastery.png',
+  fishing_mastery: 'sprites/fishing_mastery.png',
+  combat_mastery: 'sprites/combat_mastery.png',
+};
+
 export function getSpritePath(rawName: string): string | null {
   if (!rawName) return null;
   let cleaned = rawName.replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();

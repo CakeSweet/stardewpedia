@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Volume2, VolumeX } from 'lucide-react';
-import type { Lang, SectionId, Villager } from './types/stardew';
+import type { Fish, Lang, SectionId, SpecialPower, Villager } from './types/stardew';
 import { UI_TEXT, t } from './data/i18n';
 import { BUNDLE_ROOMS } from './data/bundles';
 import { VILLAGERS } from './data/villagers';
+import { FISH_LIST } from './data/fish';
+import { SPECIAL_POWERS } from './data/specialPowers';
 import { globalSearchAlmanac } from './utils/searchFilter';
 import {
   isSoundEnabled,
@@ -18,9 +20,13 @@ import { BundlesView } from './components/BundlesView';
 import { MinesView } from './components/MinesView';
 import { CropsView } from './components/CropsView';
 import { FishView } from './components/FishView';
+import { FishDetailModal } from './components/FishDetailModal';
+import { PowersView } from './components/PowersView';
+import { PowerDetailModal } from './components/PowerDetailModal';
 
 const STORAGE_LANG_KEY = 'stardew-almanac-165-lang';
 const STORAGE_BUNDLES_KEY = 'stardew-almanac-165-bundles';
+const STORAGE_POWERS_KEY = 'stardew-almanac-165-powers';
 
 const NAV_ITEMS: { id: SectionId; sprite: string }[] = [
   { id: 'calendar', sprite: 'sprites/ui_calendar.png' },
@@ -29,6 +35,7 @@ const NAV_ITEMS: { id: SectionId; sprite: string }[] = [
   { id: 'mines', sprite: 'sprites/ui_pickaxe.png' },
   { id: 'crops', sprite: 'sprites/parsnip.png' },
   { id: 'fish', sprite: 'sprites/ui_rod.png' },
+  { id: 'powers', sprite: 'sprites/book_of_stars.png' },
 ];
 
 export default function App() {
@@ -44,6 +51,8 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('calendar');
   const [highlightedVillagerId, setHighlightedVillagerId] = useState<string | null>(null);
   const [selectedProfileVillager, setSelectedProfileVillager] = useState<Villager | null>(null);
+  const [selectedProfileFish, setSelectedProfileFish] = useState<Fish | null>(null);
+  const [selectedProfilePower, setSelectedProfilePower] = useState<SpecialPower | null>(null);
   const [globalQuery, setGlobalQuery] = useState('');
   const [bannerImgError, setBannerImgError] = useState(false);
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
@@ -51,6 +60,15 @@ export default function App() {
   const [checkedBundleItems, setCheckedBundleItems] = useState<Record<string, boolean>>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_BUNDLES_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [checkedPowers, setCheckedPowers] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_POWERS_KEY);
       return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
     } catch {
       return {};
@@ -73,6 +91,14 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [checkedBundleItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_POWERS_KEY, JSON.stringify(checkedPowers));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [checkedPowers]);
 
   useEffect(() => {
     const onGlobalClick = (e: MouseEvent) => {
@@ -149,6 +175,17 @@ export default function App() {
     setCheckedBundleItems({});
   };
 
+  const handleTogglePower = (powerId: string) => {
+    setCheckedPowers((prev) => ({
+      ...prev,
+      [powerId]: !prev[powerId],
+    }));
+  };
+
+  const handleResetPowers = () => {
+    setCheckedPowers({});
+  };
+
   const handleNavigate = (section: SectionId) => {
     setActiveSection(section);
     if (section !== 'villagers') {
@@ -159,10 +196,18 @@ export default function App() {
   const handleSelectSearchHit = (hit: (typeof searchHits)[number]) => {
     setActiveSection(hit.section);
     if (hit.section === 'villagers') {
-      const vid = hit.id.replace('villager-', '');
+      const vid = hit.id.slice('villager-'.length);
       setHighlightedVillagerId(vid);
       const found = VILLAGERS.find((v) => v.id === vid);
       if (found) setSelectedProfileVillager(found);
+    } else if (hit.section === 'fish') {
+      const fid = hit.id.slice('fish-'.length);
+      const found = FISH_LIST.find((f) => f.id === fid);
+      if (found) setSelectedProfileFish(found);
+    } else if (hit.section === 'powers') {
+      const pid = hit.id.slice('power-'.length);
+      const found = SPECIAL_POWERS.find((p) => p.id === pid);
+      if (found) setSelectedProfilePower(found);
     }
     setGlobalQuery('');
   };
@@ -230,6 +275,13 @@ export default function App() {
                           <button
                             key={hit.id}
                             type="button"
+                            data-sound={
+                              hit.section === 'fish'
+                                ? 'fish'
+                                : hit.section === 'villagers' || hit.section === 'powers'
+                                  ? 'open'
+                                  : undefined
+                            }
                             onClick={() => handleSelectSearchHit(hit)}
                             className="w-full text-left px-4 py-2.5 hover:bg-[#f6d699] flex items-baseline justify-between gap-3 cursor-pointer"
                           >
@@ -338,7 +390,7 @@ export default function App() {
                 type="button"
                 data-sound="tab"
                 onClick={() => handleNavigate(item.id)}
-                className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 sm:py-2.5 font-display text-sm sm:text-base font-bold rounded-t-[5px] border-t-3 border-l-3 border-r-3 transition-transform whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`last:col-span-3 sm:last:col-span-1 flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 sm:py-2.5 font-display text-sm sm:text-base font-bold rounded-t-[5px] border-t-3 border-l-3 border-r-3 transition-transform whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#fbe1ad] text-[#3a1a08] border-[#3c1907] pb-3 translate-y-[2px] shadow-[inset_2px_2px_0_#fff4d6]'
                     : 'bg-[#d89348] text-[#3a1a08] border-[#4e220b] hover:bg-[#e7a75e] mb-[3px] shadow-[inset_2px_2px_0_#f2be78,inset_-2px_0_0_#a65d22]'
@@ -392,7 +444,22 @@ export default function App() {
 
             {activeSection === 'crops' && <CropsView lang={lang} />}
 
-            {activeSection === 'fish' && <FishView lang={lang} />}
+            {activeSection === 'fish' && (
+              <FishView
+                lang={lang}
+                onOpenProfile={(fish) => setSelectedProfileFish(fish)}
+              />
+            )}
+
+            {activeSection === 'powers' && (
+              <PowersView
+                lang={lang}
+                checkedPowers={checkedPowers}
+                onTogglePower={handleTogglePower}
+                onResetAll={handleResetPowers}
+                onOpenProfile={(power) => setSelectedProfilePower(power)}
+              />
+            )}
           </main>
         </div>
       </div>
@@ -401,6 +468,20 @@ export default function App() {
         villager={selectedProfileVillager}
         lang={lang}
         onClose={() => setSelectedProfileVillager(null)}
+      />
+
+      <FishDetailModal
+        fish={selectedProfileFish}
+        lang={lang}
+        onClose={() => setSelectedProfileFish(null)}
+      />
+
+      <PowerDetailModal
+        power={selectedProfilePower}
+        lang={lang}
+        isCollected={selectedProfilePower ? Boolean(checkedPowers[selectedProfilePower.id]) : false}
+        onToggleCollected={handleTogglePower}
+        onClose={() => setSelectedProfilePower(null)}
       />
     </div>
   );

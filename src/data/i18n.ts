@@ -4,8 +4,8 @@ export const UI_TEXT = {
   appTitle: { en: 'Pelican Town Almanac', pt: 'Almanaque da Vila Pelicanos' },
   versionLabel: { en: 'Stardew Valley 1.6.5', pt: 'Stardew Valley 1.6.5' },
   searchPlaceholder: {
-    en: 'Search villagers, gifts, crops, fish, bundles...',
-    pt: 'Buscar aldeões, presentes, lavouras, peixes, conjuntos...',
+    en: 'Search villagers, gifts, crops, fish, bundles, powers...',
+    pt: 'Buscar aldeões, presentes, lavouras, peixes, conjuntos, poderes...',
   },
   quickJump: { en: 'Quick Jump', pt: 'Acesso Rápido' },
   noResults: {
@@ -20,6 +20,7 @@ export const UI_TEXT = {
     mines: { en: 'Mines', pt: 'Minas' },
     crops: { en: 'Crop Calc', pt: 'Lavouras' },
     fish: { en: 'Fish Guide', pt: 'Peixes' },
+    powers: { en: 'Powers', pt: 'Poderes' },
   } satisfies Record<SectionId, { en: string; pt: string }>,
   seasons: {
     spring: { en: 'Spring', pt: 'Primavera' },
@@ -197,6 +198,42 @@ export const UI_TEXT = {
       weather: { en: 'Weather', pt: 'Clima' },
       difficulty: { en: 'Difficulty', pt: 'Dificuldade' },
       price: { en: 'Base Price', pt: 'Preço Base' },
+    },
+  },
+  powers: {
+    title: { en: 'Special Items & Powers', pt: 'Itens Especiais & Poderes' },
+    subtitle: {
+      en: 'Track all 36 permanent unlocks, 1.6.5 Power Books, and Mastery Cave pillars. Click any entry to see how to obtain it.',
+      pt: 'Acompanhe os 36 desbloqueios permanentes, Livros de Poder da 1.6.5 e pilares da Caverna da Maestria. Clique em cada item para ver como conseguir.',
+    },
+    totalProgress: { en: 'Collection Progress', pt: 'Progresso da Coleção' },
+    collectedLabel: { en: 'collected', pt: 'obtidos' },
+    allFilter: { en: 'All', pt: 'Todos' },
+    categories: {
+      special_item: { en: 'Special Items', pt: 'Itens Especiais' },
+      power_book: { en: 'Power Books', pt: 'Livros de Poder' },
+      mastery: { en: 'Mastery Powers', pt: 'Poderes de Maestria' },
+    },
+    searchPlaceholder: {
+      en: 'Filter power, effect, or how to obtain...',
+      pt: 'Filtrar poder, efeito ou como conseguir...',
+    },
+    hideCollected: { en: 'Hide collected', pt: 'Ocultar já obtidos' },
+    resetAll: { en: 'Reset Progress', pt: 'Reiniciar Progresso' },
+    confirmReset: { en: 'Confirm Reset?', pt: 'Confirmar?' },
+    cancel: { en: 'Cancel', pt: 'Cancelar' },
+    markCollected: { en: 'Mark as collected', pt: 'Marcar como obtido' },
+    collectedBadge: { en: 'Collected', pt: 'Obtido' },
+    notCollectedBadge: { en: 'Missing', pt: 'Falta pegar' },
+    openProfileLabel: { en: 'View how to obtain', pt: 'Ver como conseguir' },
+    closeProfileLabel: { en: 'Close power profile', pt: 'Fechar perfil do poder' },
+    effectLabel: { en: 'Permanent Effect', pt: 'Efeito Permanente' },
+    howToGetLabel: { en: 'How to Obtain', pt: 'Como Conseguir' },
+    locationLabel: { en: 'Where', pt: 'Onde' },
+    costLabel: { en: 'Cost / Requirement', pt: 'Custo / Requisito' },
+    allCollectedDone: {
+      en: 'Every entry in this category is already marked as collected!',
+      pt: 'Todos os itens desta categoria já foram marcados como obtidos!',
     },
   },
   sound: {

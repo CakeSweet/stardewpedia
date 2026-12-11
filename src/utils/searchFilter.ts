@@ -5,6 +5,7 @@ import { CROPS } from '../data/crops';
 import { FISH_LIST } from '../data/fish';
 import { MINE_ZONES } from '../data/mines';
 import { FESTIVALS } from '../data/calendar';
+import { SPECIAL_POWERS } from '../data/specialPowers';
 
 export interface SearchHit {
   id: string;
@@ -107,6 +108,21 @@ export function globalSearchAlmanac(query: string, lang: Lang): SearchHit[] {
         section: 'mines',
         title: monsterMatch ? monsterMatch.name[lang] : zone.name[lang],
         subtitle: zone.name[lang],
+      });
+    }
+  }
+
+  for (const power of SPECIAL_POWERS) {
+    if (
+      matchesText(power.name, norm) ||
+      matchesText(power.effect, norm) ||
+      matchesText(power.sourceSummary, norm)
+    ) {
+      hits.push({
+        id: `power-${power.id}`,
+        section: 'powers',
+        title: power.name[lang],
+        subtitle: power.sourceSummary[lang],
       });
     }
   }

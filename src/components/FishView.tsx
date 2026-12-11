@@ -6,22 +6,21 @@ import { FISH_LIST } from '../data/fish';
 import { matchesText } from '../utils/searchFilter';
 import { ItemSpriteIcon } from './ItemSpriteIcon';
 import { GoldCoinIcon, SeasonIcon } from './StardewIcons';
-import { FishDetailModal } from './FishDetailModal';
 
 interface FishViewProps {
   lang: Lang;
+  onOpenProfile: (fish: Fish) => void;
 }
 
 const SEASON_TABS: (Season | 'all')[] = ['all', 'spring', 'summer', 'fall', 'winter'];
 const WEATHER_TABS: WeatherCondition[] = ['any', 'sun', 'rain'];
 
-export function FishView({ lang }: FishViewProps) {
+export function FishView({ lang, onOpenProfile }: FishViewProps) {
   const [season, setSeason] = useState<Season | 'all'>('all');
   const [weather, setWeather] = useState<WeatherCondition>('any');
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [legendaryOnly, setLegendaryOnly] = useState(false);
   const [query, setQuery] = useState('');
-  const [selectedFish, setSelectedFish] = useState<Fish | null>(null);
 
   const locationOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -189,7 +188,7 @@ export function FishView({ lang }: FishViewProps) {
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => setSelectedFish(fish)}
+                          onClick={() => onOpenProfile(fish)}
                           data-sound="fish"
                           aria-label={`${t(UI_TEXT.fish.openMapLabel, lang)}: ${fish.name[lang]}`}
                           className="stardew-slot p-1 shrink-0 flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#4f9932] focus:outline-none focus:ring-2 focus:ring-[#4f9932]"
@@ -200,7 +199,7 @@ export function FishView({ lang }: FishViewProps) {
                           <div className="font-bold text-[#3a1a08] flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setSelectedFish(fish)}
+                              onClick={() => onOpenProfile(fish)}
                               data-sound="fish"
                               className="inline-flex items-center gap-1 text-left font-bold text-[#3a1a08] hover:text-[#235c1a] hover:underline focus:outline-none focus:underline cursor-pointer"
                             >
@@ -252,12 +251,6 @@ export function FishView({ lang }: FishViewProps) {
           </div>
         </div>
       )}
-
-      <FishDetailModal
-        fish={selectedFish}
-        lang={lang}
-        onClose={() => setSelectedFish(null)}
-      />
     </div>
   );
 }

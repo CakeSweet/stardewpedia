@@ -28,3 +28,11 @@ test('globalSearchAlmanac finds villagers by liked gifts in PT-BR', () => {
   const hits = globalSearchAlmanac('madeira flutuante', 'pt');
   assert.ok(hits.some((h) => h.section === 'villagers' && h.title === 'Leah'));
 });
+
+test('globalSearchAlmanac finds Special Items & Power Books in PT-BR and EN', () => {
+  const ptHits = globalSearchAlmanac('chave de caveira', 'pt');
+  assert.ok(ptHits.some((h) => h.section === 'powers' && h.id === 'power-skull_key'));
+
+  const enHits = globalSearchAlmanac('price catalogue', 'en');
+  assert.ok(enHits.some((h) => h.section === 'powers' && h.id === 'power-price_catalogue'));
+});
